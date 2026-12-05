@@ -21,11 +21,13 @@ import {
   TableRow,
   TableRowLink,
 } from "@/components/ui/table";
+import { PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { formatEventDate } from "@/lib/date";
 import type { EventStatus } from "@/lib/supabase/models";
 import { useListPage } from "../hooks/use-list-page";
 import { useRecordRows } from "../hooks/use-record-rows";
 import type { AdminEventTableRow } from "../lib/admin-event-table";
+import { eventManagerHref } from "../lib/event-manager";
 import { toggleSetValue } from "../lib/directory";
 import { ChipFilterSection } from "./ChipFilterSection";
 import { EVENT_STATUS_LABELS, EventStatusBadge } from "./EventStatusBadge";
@@ -60,8 +62,15 @@ const EVENT_NOUN = { one: "event", other: "events" };
 const LIST_HREF = "/admin/events";
 const COLUMNS = 5;
 
-const eventHref = (row: AdminEventTableRow) => `${LIST_HREF}/${row.event.id}`;
-const eventRecordHref = eventHref;
+/** The event's drawer over this list. */
+const eventRecordHref = (row: AdminEventTableRow) => `${LIST_HREF}/${row.event.id}`;
+/**
+ * Where a row goes: the drawer, or on a phone the manager's Overview. A phone's
+ * drawer fills the screen with no list beside it and can't expand, so it would
+ * only be a smaller copy of the manager.
+ */
+const eventHref = (row: AdminEventTableRow, phone: boolean) =>
+  phone ? eventManagerHref(row.event.id) : eventRecordHref(row);
 
 /** A draft takes no registrations, so it has no registration status. */
 function getRegistrationStatus(row: AdminEventTableRow): RegistrationStatus {
@@ -82,7 +91,7 @@ function sortEvents(rows: AdminEventTableRow[], sort: EventSort) {
 
 /**
  * Manage events: search, sort, filter and page the events. Each row links to
- * the event's overview drawer, or resumes a working draft in its editor.
+ * the event's overview drawer, or on a phone to its manager's Overview.
  */
 export function AdminEventsTable({ rows }: { rows: AdminEventTableRow[] }) {
   const [query, setQuery] = useState("");
@@ -91,6 +100,7 @@ export function AdminEventsTable({ rows }: { rows: AdminEventTableRow[] }) {
   const [registrationFilter, setRegistrationFilter] = useState<Set<RegistrationStatus>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
   const records = useRecordRows(LIST_HREF);
+  const phone = useMediaQuery(PHONE_QUERY);
 
   const search = query.trim().toLocaleLowerCase();
   const filterCount = statusFilter.size + registrationFilter.size;
@@ -195,7 +205,7 @@ export function AdminEventsTable({ rows }: { rows: AdminEventTableRow[] }) {
               <TableEmpty colSpan={COLUMNS}>No events match your search and filters.</TableEmpty>
             ) : (
               paging.pageRows.map((row) => {
-                const href = eventHref(row);
+                const href = eventHref(row, phone);
                 const reviewEventId = row.event.id;
                 const registration = getRegistrationStatus(row);
                 const recordHref = eventRecordHref(row);

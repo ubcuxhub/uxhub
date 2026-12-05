@@ -1,21 +1,24 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { CalendarClock, CircleAlert, CircleCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CalendarClock, CalendarX, CircleAlert, CircleCheck } from "lucide-react";
 
 import { DetailList, DetailRow } from "@/components/shared/DetailRow";
 import { PageContainer } from "@/components/shared/PageContainer";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatTimestamp } from "@/lib/date";
 import type { EventRow } from "@/lib/supabase/models";
 import type { EventApplicationStatusCounts } from "@/lib/supabase-helpers/event-applications";
 import type { EventSeatCount } from "@/lib/supabase-helpers/event-tickets";
-import { describeEventPrice } from "../../lib/event-facts";
+import { describeEventPrice, eventHasEnded } from "../../lib/event-facts";
 import type { NeedsActionItem } from "../../lib/event-needs-action";
+import { CancelEventDialog } from "../CancelEventDialog";
 import { EventRegistrationsCard } from "../EventRegistrationsCard";
 import { EventScheduleSection, useEventScheduleEditor } from "../EventScheduleEditor";
 
@@ -203,9 +206,48 @@ function EventDetailsCard({ event: loaded, now }: { event: EventRow; now: string
 }
 
 /**
+ * Cancel event, for a published event that hasn't ended: the drawer's
+ * section, here too because phones open events straight into the manager.
+ */
+function CancelEventCard({ event }: { event: EventRow }) {
+  const router = useRouter();
+  const [canceling, setCanceling] = useState(false);
+  return (
+    <Card className="gap-4">
+      <CardHeader>
+        <CardTitle>
+          <h2>Cancel event</h2>
+        </CardTitle>
+        <CardAction>
+          <Button type="button" variant="outline" size="sm" onClick={() => setCanceling(true)}>
+            <CalendarX aria-hidden />
+            Cancel event
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        <p className="text-small text-muted-foreground">
+          For an event that won’t happen. Ticket holders keep it in their portal, marked canceled. It can’t be undone, and refunds are issued in Square.
+        </p>
+        <CancelEventDialog
+          eventId={event.id}
+          eventName={event.name}
+          open={canceling}
+          onOpenChange={setCanceling}
+          onCanceled={() => {
+            setCanceling(false);
+            router.refresh();
+          }}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
  * The event manager's Overview tab: what needs doing and who's coming on the
  * left; the registration numbers and the event's details, with the quick edit
- * of its status and schedule, on the right.
+ * of its status and schedule, and Cancel event, on the right.
  */
 export function EventOverview({
   event,
@@ -234,6 +276,9 @@ export function EventOverview({
             applications={event.requires_application ? applications : null}
           />
           <EventDetailsCard event={event} now={now} />
+          {event.status === "active" && event.canceled_at === null && !eventHasEnded(event, new Date(now)) ? (
+            <CancelEventCard event={event} />
+          ) : null}
         </div>
       </div>
     </PageContainer>
