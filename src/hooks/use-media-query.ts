@@ -10,6 +10,8 @@ export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 export const MOTION_OK_QUERY = "(prefers-reduced-motion: no-preference)";
 /** A mouse or trackpad: something that hovers and points precisely. */
 export const FINE_POINTER_QUERY = "(hover: hover) and (pointer: fine)";
+/** A phone: below the `sm:` breakpoint, where the side peek drawer fills the screen. */
+export const PHONE_QUERY = "(max-width: 639px)";
 
 const canMatch = () => typeof window.matchMedia === "function";
 

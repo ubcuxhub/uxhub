@@ -19,7 +19,12 @@ vi.mock("next/link", () => ({
   ),
 }));
 const updateEventScheduleAction = vi.hoisted(() => vi.fn());
-vi.mock("../../event-overview-actions", () => ({ updateEventScheduleAction }));
+const loadEventLifecycleCountsAction = vi.hoisted(() => vi.fn());
+vi.mock("../../event-overview-actions", () => ({
+  updateEventScheduleAction,
+  cancelEventAction: vi.fn(),
+  loadEventLifecycleCountsAction,
+}));
 
 const event = {
   id: EVENT_ID,
@@ -119,6 +124,24 @@ describe("EventOverview", () => {
     renderOverview({ event: { ...event, requires_application: false } });
     expect(screen.queryByRole("group", { name: "Applications" })).toBeNull();
     expect(screen.getByText("Registration opens")).toBeTruthy();
+  });
+
+  it("offers Cancel event for a published event that hasn't ended", async () => {
+    loadEventLifecycleCountsAction.mockResolvedValue({ paidTickets: 0 });
+    renderOverview();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel event" }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
+
+  it("leaves Cancel event out for a draft, a canceled event and one that has ended", () => {
+    renderOverview({ event: { ...event, status: "draft" } });
+    expect(screen.queryByRole("button", { name: "Cancel event" })).toBeNull();
+    cleanup();
+    renderOverview({ event: { ...event, canceled_at: "2026-11-20T20:00:00.000Z" } });
+    expect(screen.queryByRole("button", { name: "Cancel event" })).toBeNull();
+    cleanup();
+    renderOverview({ now: "2027-02-01T00:00:00.000Z" });
+    expect(screen.queryByRole("button", { name: "Cancel event" })).toBeNull();
   });
 
   it("shows the event's details and opens the schedule quick edit", () => {

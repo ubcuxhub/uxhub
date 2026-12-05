@@ -9,7 +9,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useNavigationGuard } from "@/hooks/use-navigation-guard";
 import { cn } from "@/lib/utils";
 
@@ -65,9 +65,6 @@ function useSidePeekDrawerControls() {
   const { requestClose, requestNavigate, dirty } = useSidePeekDrawer();
   return { requestClose, requestNavigate, dirty };
 }
-
-/** Matches the `sm:` breakpoint the panel's width switches at. */
-const PHONE_QUERY = "(max-width: 639px)";
 
 function subscribeNothing() {
   return () => {};

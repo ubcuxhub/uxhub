@@ -187,6 +187,22 @@ describe("AdminEventsTable", () => {
     expect(document.querySelectorAll("[data-record-row]")).toHaveLength(4);
   });
 
+  it("links each event's name to its manager's Overview on a phone", () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(max-width: 639px)",
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      render(<AdminEventsTable rows={rows} />);
+      expect(screen.getByRole("link", { name: "Design Workshop" }).getAttribute("href")).toBe("/admin/events/newer/overview");
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+
   it("marks the open event's row and replaces rather than stacks records", () => {
     pathname = "/admin/events/newer";
     render(<AdminEventsTable rows={rows} />);
