@@ -56,6 +56,13 @@ describe("ForceLightTheme", () => {
     expect(root().getAttribute("data-theme")).toBe("dark");
   });
 
+  it("renders its script inert on the client, where it would never run", () => {
+    const { container } = render(<ForceLightTheme />);
+    const script = container.querySelector("script");
+    expect(script?.getAttribute("type")).toBe("text/plain");
+    expect(script?.innerHTML).toBe(forceLightThemeScript);
+  });
+
   it("leaves a light theme light on unmount", () => {
     const { unmount } = render(<ForceLightTheme />);
     unmount();
