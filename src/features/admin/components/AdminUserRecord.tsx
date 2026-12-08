@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatMembershipTypeName } from "@/features/memberships/lib/display";
+import { BirthDateInput } from "@/features/setup/components/BirthdayField";
 import { MemberAvatar } from "@/features/setup/components/MemberAvatar";
 import type { AvatarPreset } from "@/features/setup/lib/options";
 import { useUser } from "@/lib/auth/user-context";
@@ -300,13 +301,11 @@ export function AdminUserRecord({
               ) : null}
               <RecordField label="Birthday" value={formatBirthDate(user.birth_date)} htmlFor={id("birthday")}>
                 {draft ? (
-                  <Input
+                  <BirthDateInput
                     id={id("birthday")}
-                    type="date"
                     value={draft.birthDate}
-                    max={new Date().toISOString().slice(0, 10)}
                     disabled={saving}
-                    onChange={(event) => update({ birthDate: event.target.value })}
+                    onChange={(birthDate) => update({ birthDate })}
                   />
                 ) : undefined}
               </RecordField>

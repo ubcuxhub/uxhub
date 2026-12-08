@@ -15,6 +15,12 @@ export const FUTURE_BIRTH_DATE = "Birth date cannot be in the future.";
 export const INCOMPLETE_BIRTH_DATE = "incomplete";
 
 /**
+ * What a birthday input holds while the date typed into it is real but after
+ * today. Never stored; `validateBirthDate` refuses it as a future date.
+ */
+export const FUTURE_INPUT_BIRTH_DATE = "future";
+
+/**
  * Today as `YYYY-MM-DD` in UTC, the latest birth date allowed. The database's
  * check (`birth_date <= current_date`) runs in UTC too.
  */
@@ -28,6 +34,7 @@ export function latestBirthDate(now: Date = new Date()): string {
  */
 export function validateBirthDate(value: unknown): string | null {
   if (value === null || value === "") return null;
+  if (value === FUTURE_INPUT_BIRTH_DATE) throw new Error(FUTURE_BIRTH_DATE);
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     throw new Error(INVALID_BIRTH_DATE);
   }

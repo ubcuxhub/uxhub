@@ -24,6 +24,11 @@ function DatePickerDemo() {
             <DatePicker value={DATE} onValueChange={() => {}} today={TODAY} min={TODAY} />
           </div>
         </Specimen>
+        <Specimen label="DatePicker: month and year menus (birthday)">
+          <div className="overlay-surface w-82 max-w-full rounded-2xl p-4">
+            <DatePicker value="2004-03-14" onValueChange={() => {}} today={TODAY} max={TODAY} captionLayout="dropdown" />
+          </div>
+        </Specimen>
       </SpecimenGroup>
     </div>
   );

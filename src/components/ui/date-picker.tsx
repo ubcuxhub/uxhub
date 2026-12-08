@@ -35,6 +35,12 @@ interface DatePickerProps {
   today?: IsoDate
   /** Move focus to the selected day (or today) on mount. */
   autoFocus?: boolean
+  /**
+   * "dropdown" swaps the month label for month and year menus, for dates far
+   * from today such as a birthday. Years run from `min` (or 100 years back) to
+   * `max` (or this year).
+   */
+  captionLayout?: "label" | "dropdown"
   className?: string
 }
 
@@ -54,6 +60,7 @@ function DatePicker({
   max,
   today: todayProp,
   autoFocus,
+  captionLayout = "label",
   className,
 }: DatePickerProps) {
   const now = usePacificNow()
@@ -81,6 +88,7 @@ function DatePicker({
         ]}
         showOutsideDays={false}
         autoFocus={autoFocus}
+        captionLayout={captionLayout}
         className="w-full bg-transparent p-0"
         formatters={{
           formatWeekdayName: (date) =>
@@ -94,7 +102,10 @@ function DatePicker({
           button_previous: navButton,
           button_next: navButton,
           month_caption: "flex h-9 w-full items-center justify-center px-11",
-          caption_label: "text-body-medium text-foreground select-none",
+          // The dropdown layout keeps the calendar's own menu-chip label.
+          ...(captionLayout === "label"
+            ? { caption_label: "text-body-medium text-foreground select-none" }
+            : {}),
           month_grid: "w-full border-collapse",
           weekdays: "flex w-full justify-between",
           weekday:

@@ -295,12 +295,16 @@ describe("ProfileEditor autosave", () => {
 
   describe("birthday", () => {
     const birthday = () => screen.getByLabelText(/^Birthday/) as HTMLInputElement;
+    // The date field reads its text when it loses focus.
+    const enterBirthday = (value: string) => {
+      type("Birthday", value);
+      fireEvent.blur(birthday());
+    };
 
     it("sits in About you with setup's hint, showing what's stored", () => {
       renderEditor({ ...MEMBER, birth_date: "2004-03-14" });
       const field = birthday();
-      expect(field.type).toBe("date");
-      expect(field.value).toBe("2004-03-14");
+      expect(field.value).toBe("Sun, Mar 14, 2004");
       expect(section("About you").getByText(BIRTHDAY_HINT)).toBeTruthy();
       cleanup();
       renderEditor();
@@ -309,7 +313,7 @@ describe("ProfileEditor autosave", () => {
 
     it("saves through the birthday action alone, then says Saved", async () => {
       renderEditor();
-      type("Birthday", "2004-03-14");
+      enterBirthday("2004-03-14");
       await waitFor(() => expect(client.saveBirthDate).toHaveBeenCalledWith("2004-03-14"));
       await waitFor(() => expect(section("About you").getByText(/Saved/)).toBeTruthy());
       expect(client.saveAbout).not.toHaveBeenCalled();
@@ -318,14 +322,14 @@ describe("ProfileEditor autosave", () => {
 
     it("clears a stored birthday", async () => {
       renderEditor({ ...MEMBER, birth_date: "2004-03-14" });
-      type("Birthday", "");
+      enterBirthday("");
       await waitFor(() => expect(client.saveBirthDate).toHaveBeenCalledWith(null));
     });
 
     it("sends each part of About you only when it changed", async () => {
       renderEditor();
       type("Phone", "604 555 0134");
-      type("Birthday", "2004-03-14");
+      enterBirthday("2004-03-14");
       await waitFor(() => expect(client.saveBirthDate).toHaveBeenCalledTimes(1));
       expect(client.saveAbout).toHaveBeenCalledTimes(1);
       expect(client.saveAbout.mock.calls[0][1]).not.toHaveProperty("birth_date");
@@ -339,7 +343,7 @@ describe("ProfileEditor autosave", () => {
       client.saveBirthDate.mockRejectedValueOnce(new Error("offline"));
       renderEditor();
       type("Phone", "604 555 0134");
-      type("Birthday", "2004-03-14");
+      enterBirthday("2004-03-14");
       const retry = await section("About you").findByRole("button", { name: "Retry" });
       act(() => retry.click());
       await waitFor(() => expect(section("About you").getByText(/Saved/)).toBeTruthy());
@@ -360,6 +364,7 @@ describe("ProfileEditor autosave", () => {
 
       type("Birthday", "2004-03-14");
       expect(screen.queryByText(FUTURE_BIRTH_DATE)).toBeNull();
+      fireEvent.blur(birthday());
       await waitFor(() => expect(client.saveBirthDate).toHaveBeenCalledWith("2004-03-14"));
     });
   });

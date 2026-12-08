@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   birthDateError,
   FUTURE_BIRTH_DATE,
+  FUTURE_INPUT_BIRTH_DATE,
   INCOMPLETE_BIRTH_DATE,
   INVALID_BIRTH_DATE,
   latestBirthDate,
@@ -53,5 +54,10 @@ describe("birthDateError", () => {
   it("refuses a half-typed date instead of reading it as cleared", () => {
     expect(birthDateError(INCOMPLETE_BIRTH_DATE)).toBe(INVALID_BIRTH_DATE);
     expect(() => validateBirthDate(INCOMPLETE_BIRTH_DATE)).toThrow(INVALID_BIRTH_DATE);
+  });
+
+  it("refuses a typed date after today with the future message", () => {
+    expect(birthDateError(FUTURE_INPUT_BIRTH_DATE)).toBe(FUTURE_BIRTH_DATE);
+    expect(() => validateBirthDate(FUTURE_INPUT_BIRTH_DATE)).toThrow(FUTURE_BIRTH_DATE);
   });
 });
