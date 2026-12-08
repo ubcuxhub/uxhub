@@ -23,6 +23,20 @@ function ButtonDemo() {
   return (
     <div className="flex flex-col gap-8">
       <SpecimenGroup
+        title="Button · link inside a sentence"
+        description='variant="link" size="inline" keeps the paragraph&apos;s type and is always underlined.'
+      >
+        <Specimen label="link / inline">
+          <p className="text-body text-muted-foreground">
+            Didn&rsquo;t get an email?{" "}
+            <Button variant="link" size="inline">
+              Resend email
+            </Button>
+          </p>
+        </Specimen>
+      </SpecimenGroup>
+
+      <SpecimenGroup
         title="Button · variant × size"
         spec="§3.1"
         description="md is 40px (44px on phones, matching inputs), sm is 32px. Link has no height or padding. Hover, pressed and focus are checked interactively (or in the forced-state group below)."
