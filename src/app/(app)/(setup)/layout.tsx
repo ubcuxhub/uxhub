@@ -1,6 +1,5 @@
 import { ForceLightTheme } from "@/components/shared/ForceLightTheme";
 import { AuthShell } from "@/features/auth/components/AuthShell";
-import { forceLightThemeScript } from "@/lib/theme";
 
 // Member setup (`/portal/setup`) on the auth shell, without the portal
 // sidebar. Auth and UserProvider come from the parent (app)/layout.tsx. Like
@@ -15,7 +14,6 @@ export default function SetupLayout({
 }>) {
   return (
     <>
-      <script dangerouslySetInnerHTML={{ __html: forceLightThemeScript }} />
       <ForceLightTheme />
       <AuthShell>{children}</AuthShell>
     </>
