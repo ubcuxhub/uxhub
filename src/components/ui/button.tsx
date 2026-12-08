@@ -69,6 +69,11 @@ const buttonVariants = cva(
         default:
           "h-11 gap-2 px-4 text-button sm:h-10 pointer-coarse:after:inset-0 pointer-coarse:sm:after:-inset-y-[3px] [&_svg:not([class*='size-'])]:size-4",
         sm: "h-8 gap-1.5 px-3 text-button-small pointer-coarse:after:-inset-[7px] [&_svg:not([class*='size-'])]:size-4",
+        /**
+         * A link inside a sentence ("Didn't get an email? Resend email"): no
+         * box, and the paragraph's own type size and line height.
+         */
+        inline: "inline h-auto p-0 align-baseline [font-size:inherit] leading-[inherit] whitespace-normal",
         icon: "size-8 p-0 pointer-coarse:after:-inset-[7px] [&_svg:not([class*='size-'])]:size-4",
         "icon-sm":
           "size-7 p-0 pointer-coarse:after:-inset-[9px] [&_svg:not([class*='size-'])]:size-4",
@@ -81,6 +86,13 @@ const buttonVariants = cva(
         variant: ["secondary", "outline"],
         size: ["icon", "icon-sm"],
         class: "border-border-subtle",
+      },
+      // In a sentence a link is always underlined, so colour alone never
+      // marks it out from the text around it.
+      {
+        variant: "link",
+        size: "inline",
+        class: "underline",
       },
       // Links sit in running text: no height or padding.
       {

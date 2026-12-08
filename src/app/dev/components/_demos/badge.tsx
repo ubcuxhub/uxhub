@@ -1,6 +1,6 @@
 import { CircleAlert, CircleCheck, CircleMinus, Hourglass, Info, Tag } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
+import { Badge, RemovableTag } from "@/components/ui/badge";
 
 import { Specimen, SpecimenGroup } from "@/app/dev/_shell/Specimen";
 
@@ -57,6 +57,20 @@ function BadgeDemo() {
             </Specimen>
           );
         })}
+      </SpecimenGroup>
+
+      <SpecimenGroup
+        title="RemovableTag"
+        spec="§3.15"
+        description="A large tag with a remove button, for lists the user builds (interests, other allergies). Long labels wrap."
+      >
+        <Specimen label="default, disabled, long">
+          <RemovableTag removeLabel="Remove Research" onRemove={() => {}}>Research</RemovableTag>
+          <RemovableTag removeLabel="Remove Research" onRemove={() => {}} disabled>Research</RemovableTag>
+          <RemovableTag removeLabel="Remove long tag" onRemove={() => {}} className="max-w-56">
+            Accessibility and inclusive design research
+          </RemovableTag>
+        </Specimen>
       </SpecimenGroup>
 
       <SpecimenGroup

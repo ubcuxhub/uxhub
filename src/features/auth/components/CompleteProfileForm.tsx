@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { Hubbo } from "@/components/shared/Hubbo";
+import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -203,14 +204,15 @@ export function CompleteProfileForm({
               <strong className="font-medium text-foreground">{email}</strong>.{" "}
             </>
           ) : null}
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="inline"
             onClick={handleUseDifferentAccount}
             disabled={busy}
-            className="cursor-pointer text-foreground underline underline-offset-4 disabled:cursor-default disabled:text-muted-foreground"
           >
             Use a different account
-          </button>
+          </Button>
         </p>
       </form>
     </AuthPanel>
