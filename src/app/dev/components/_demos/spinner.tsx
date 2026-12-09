@@ -12,7 +12,7 @@ function SpinnerDemo() {
         spec="§3.1"
         description="Decorative by default (aria-hidden). With a label it is a status region."
       >
-        {(["sm", "md", "lg"] as const).map((size) => (
+        {(["sm", "md", "lg", "xl"] as const).map((size) => (
           <Specimen key={size} label={`size=${size}`}>
             <Spinner size={size} />
           </Specimen>

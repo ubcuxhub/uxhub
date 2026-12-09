@@ -87,7 +87,7 @@ export const dataEntries: readonly RegistryEntry[] = [
     description:
       "A small label in one of six tones, for a tag or a category. For an event or registration status use StatusBadge.",
     importPath: "@/components/ui/badge",
-    importNames: ["Badge"],
+    importNames: ["Badge", "RemovableTag"],
     source: "src/components/ui/badge.tsx",
     spec: "§3.3, §3.15",
     layout: "split",

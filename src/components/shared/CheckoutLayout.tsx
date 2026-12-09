@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { LoaderCircle } from "lucide-react";
 
 import { CheckoutPaymentSection } from "@/components/shared/CheckoutPaymentSection";
 import { useFlowDialog } from "@/components/shared/FlowDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Spinner } from "@/components/ui/spinner";
 import type { PurchaseKind } from "@/features/payments/types";
 import { formatDollars } from "@/lib/money";
 import type { UserInfoRow } from "@/lib/supabase/models";
@@ -71,7 +71,7 @@ export function CheckoutLayout({
       {processing ? (
         <div className="flex flex-1 items-center justify-center text-center">
           <div className="max-w-md">
-            <LoaderCircle className="mx-auto size-12 animate-spin text-primary" />
+            <Spinner size="xl" className="mx-auto block text-primary" />
             <h1 className="mt-6 text-h2">{freeEvent ? "Confirming your registration" : free ? "Confirming your membership" : "Processing your payment"}</h1>
             <p className="mt-2 text-small text-muted-foreground">
               {processingMessage}

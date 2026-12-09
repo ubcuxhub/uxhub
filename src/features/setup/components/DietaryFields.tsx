@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState, type KeyboardEvent } from "react";
-import { X } from "lucide-react";
 
 import {
   FieldDescription,
@@ -10,6 +9,7 @@ import {
   FieldSet,
   FieldLegend,
 } from "@/components/ui/field";
+import { RemovableTag } from "@/components/ui/badge";
 import { FilterChip } from "@/components/ui/filter-chip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -199,25 +199,19 @@ export function DietaryFields({ value, onChange, disabled, error, className }: D
         {value.otherAllergies.length ? (
           <ul aria-label="Other allergies added" className="flex flex-wrap gap-2">
             {value.otherAllergies.map((entry) => (
-              <li
-                key={entry}
-                className="inline-flex max-w-full items-center gap-1 rounded-full border border-border py-1 pr-1 pl-3 text-small"
-              >
-                <span className="min-w-0 truncate">{entry}</span>
-                <button
-                  type="button"
+              <li key={entry} className="max-w-full">
+                <RemovableTag
+                  removeLabel={`Remove ${entry}`}
                   disabled={disabled}
-                  aria-label={`Remove ${entry}`}
-                  className="relative inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:focus-ring disabled:cursor-not-allowed pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
-                  onClick={() => {
+                  onRemove={() => {
                     const rest = value.otherAllergies.filter((item) => item !== entry);
                     patch({ otherAllergies: rest });
                     // The button is gone after this; keep focus in the field.
                     document.getElementById(inputId)?.focus();
                   }}
                 >
-                  <X aria-hidden className="size-3.5" />
-                </button>
+                  {entry}
+                </RemovableTag>
               </li>
             ))}
           </ul>

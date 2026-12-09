@@ -5,6 +5,7 @@ import { Link } from "lucide-react";
 
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
@@ -44,16 +45,15 @@ export function InviteLinkField({ url }: { url: string }) {
         Invite link
       </p>
       <div className="flex items-center gap-2">
-        <div className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full border border-border bg-muted px-3">
-          <Link className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <input
-            readOnly
-            value={displayInviteLink(url)}
-            aria-labelledby={labelId}
-            onFocus={(event) => event.currentTarget.select()}
-            className="min-w-0 flex-1 truncate bg-transparent text-small text-foreground outline-none"
-          />
-        </div>
+        <Input
+          readOnly
+          leadingIcon={Link}
+          wrapperClassName="min-w-0 flex-1"
+          value={displayInviteLink(url)}
+          aria-labelledby={labelId}
+          onFocus={(event) => event.currentTarget.select()}
+          className="truncate"
+        />
         <Button type="button" variant="secondary" onClick={copy}>
           {/* Both labels share one grid cell, so the button keeps the width
               of the longer one and the link beside it doesn't jump. */}

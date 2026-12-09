@@ -1,10 +1,10 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import { RecordField } from "@/components/shared/RecordDrawer";
-import { Badge } from "@/components/ui/badge";
+import { Badge, RemovableTag } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -50,16 +50,18 @@ export function UserInterestsField({ value, draft, disabled, onChange }: UserInt
           {draft.interests.length ? (
             <Tags
               tags={draft.interests}
-              renderRemove={(tag) => (
-                <button
-                  type="button"
+              renderTag={(tag) => (
+                <RemovableTag
+                  removeLabel={`Remove interest ${tag}`}
                   disabled={disabled}
-                  aria-label={`Remove interest ${tag}`}
-                  className="-mr-1 cursor-pointer rounded-full p-0.5 hover:bg-muted focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
-                  onClick={() => onChange?.({ interests: draft.interests.filter((item) => item !== tag) })}
+                  onRemove={() => {
+                    onChange?.({ interests: draft.interests.filter((item) => item !== tag) });
+                    // The button is gone after this; keep focus in the field.
+                    document.getElementById(inputId)?.focus();
+                  }}
                 >
-                  <X aria-hidden className="size-4" />
-                </button>
+                  {tag}
+                </RemovableTag>
               )}
             />
           ) : null}
@@ -93,15 +95,18 @@ export function UserInterestsField({ value, draft, disabled, onChange }: UserInt
   );
 }
 
-function Tags({ tags, renderRemove }: { tags: string[]; renderRemove?: (tag: string) => ReactNode }) {
+function Tags({ tags, renderTag }: { tags: string[]; renderTag?: (tag: string) => ReactNode }) {
   return (
     <ul aria-label="Interests" className="flex flex-wrap gap-2">
       {tags.map((tag) => (
         <li key={tag} className="max-w-full">
-          <Badge variant="tag" size="large" className="max-w-full">
-            <span className="min-w-0 break-words whitespace-normal">{tag}</span>
-            {renderRemove?.(tag)}
-          </Badge>
+          {renderTag ? (
+            renderTag(tag)
+          ) : (
+            <Badge variant="tag" size="large" className="max-w-full">
+              <span className="min-w-0 break-words whitespace-normal">{tag}</span>
+            </Badge>
+          )}
         </li>
       ))}
     </ul>

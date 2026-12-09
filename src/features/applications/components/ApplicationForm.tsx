@@ -407,13 +407,9 @@ export function ApplicationForm({
             </dl>
             <p className="text-small text-muted-foreground">
               Something wrong?{" "}
-              <button
-                type="button"
-                onClick={() => openSettings("profile")}
-                className="font-medium text-foreground underline-offset-4 hover:underline focus-visible:focus-ring"
-              >
+              <Button type="button" variant="link" size="inline" onClick={() => openSettings("profile")}>
                 Update your profile
-              </button>
+              </Button>
             </p>
           </ApplicationSection>
 

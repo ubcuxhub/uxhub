@@ -188,7 +188,7 @@ describe("AdminUserRecord: editing", () => {
     edit();
     const values = { "First name": "Dora", "Last name": "Hu", Email: "z@example.com", Phone: "604-555-0100", "Area of study": "English", "Student number": "12345", Faculty: "Arts" };
     for (const [label, value] of Object.entries(values)) expect(textbox(label).value).toBe(value);
-    expect(birthday().value).toBe("2000-02-29");
+    expect(birthday().value).toBe("Tue, Feb 29, 2000");
     expect(screen.getByRole("combobox", { name: "Tier" }).textContent).toBe("Innovator");
     expect(screen.getByRole("combobox", { name: "Year" }).textContent).toBe("2");
     expect(screen.getByRole("combobox", { name: "Role" }).textContent).toBe("Manager");
@@ -202,6 +202,7 @@ describe("AdminUserRecord: editing", () => {
     fireEvent.click(checkbox("Subscribed to the newsletter"));
     fireEvent.click(checkbox("Verified student"));
     fireEvent.change(birthday(), { target: { value: "2001-01-01" } });
+    fireEvent.blur(birthday());
     // A tag still in the box is saved with the rest.
     fireEvent.change(textbox("Interests"), { target: { value: "Research" } });
     expect(mocks.saveDetails).not.toHaveBeenCalled();
@@ -334,6 +335,7 @@ describe("AdminUserRecord: editing", () => {
     edit();
     fireEvent.change(textbox("First name"), { target: { value: "Dorothy" } });
     fireEvent.change(birthday(), { target: { value: "2999-01-01" } });
+    fireEvent.blur(birthday());
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(screen.getByRole("alert").textContent).toContain("future");
     expect(mocks.saveDetails).not.toHaveBeenCalled();

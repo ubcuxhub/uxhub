@@ -55,6 +55,8 @@ interface DateFieldProps extends PickerFieldProps<IsoDate> {
   today?: IsoDate
   /** Start with the calendar open (for the gallery). */
   defaultOpen?: boolean
+  /** Month and year menus in the calendar header (see `DatePicker`). */
+  captionLayout?: "label" | "dropdown"
 }
 
 interface TimeFieldProps extends PickerFieldProps<WallTime> {
@@ -193,6 +195,7 @@ function DateField({
   max,
   today: todayProp,
   defaultOpen = false,
+  captionLayout,
   disabled,
   className,
   placeholder = "Sat, Nov 14, 2026",
@@ -348,6 +351,7 @@ function DateField({
           min={min}
           max={max}
           today={today}
+          captionLayout={captionLayout}
           autoFocus
         />
       </PopoverContent>

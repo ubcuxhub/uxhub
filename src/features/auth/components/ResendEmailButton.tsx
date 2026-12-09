@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { withDeadline } from "@/lib/async/deadline";
 import { NAVIGATED, useGuardedSubmit } from "@/hooks/use-guarded-submit";
@@ -92,14 +93,15 @@ export function ResendEmailButton({ onResend, email }: ResendEmailButtonProps) {
     <div>
       <p className="text-body text-muted-foreground">
         Didn&rsquo;t get an email?{" "}
-        <button
+        <Button
           type="button"
-          className="text-foreground underline underline-offset-4 disabled:cursor-not-allowed disabled:opacity-60"
+          variant="link"
+          size="inline"
           disabled={isResending || isCoolingDown}
           onClick={handleResend}
         >
           {isResending ? "Sending…" : "Resend email"}
-        </button>
+        </Button>
       </p>
 
       {isCoolingDown ? (

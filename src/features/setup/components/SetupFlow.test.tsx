@@ -156,11 +156,15 @@ describe("SetupFlow", () => {
     describe("birthday", () => {
       const birthday = () => screen.getByLabelText(/^Birthday/) as HTMLInputElement;
       const setBirthday = (value: string) => fireEvent.change(birthday(), { target: { value } });
+      // The date field reads its text when it loses focus.
+      const enterBirthday = (value: string) => {
+        setBirthday(value);
+        fireEvent.blur(birthday());
+      };
       const submit = () => fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
       it("is optional: continuing without one saves only the answer", async () => {
         renderFlow({ step: "about" });
-        expect(birthday().type).toBe("date");
         expect(birthday().value).toBe("");
         expect(screen.getByText(BIRTHDAY_HINT)).toBeTruthy();
         fireEvent.click(radio(/not from UBC/));
@@ -172,7 +176,7 @@ describe("SetupFlow", () => {
       it("saves a new birthday with the answer", async () => {
         renderFlow({ step: "about" });
         fireEvent.click(radio(/not from UBC/));
-        setBirthday("2004-03-14");
+        enterBirthday("2004-03-14");
         submit();
         await waitFor(() => expect(heading().textContent).toBe("Any dietary needs?"));
         expect(client.saveBirthDate).toHaveBeenCalledWith("2004-03-14");
@@ -186,13 +190,13 @@ describe("SetupFlow", () => {
           setup: { ...BLANK, userType, userTypeConfirmed: true, step: "done", birthDate: "1988-09-25" },
         }));
         renderFlow({ step: "done", userType: "faculty", userTypeConfirmed: true, birthDate: "1988-09-25" });
-        expect(birthday().value).toBe("1988-09-25");
+        expect(birthday().value).toBe("Sun, Sep 25, 1988");
         submit();
         await waitFor(() => expect(heading().textContent).toBe("Any dietary needs?"));
         expect(client.saveBirthDate).not.toHaveBeenCalled();
 
         fireEvent.click(screen.getAllByRole("button", { name: "Back" })[0]);
-        setBirthday("");
+        enterBirthday("");
         submit();
         await waitFor(() => expect(client.saveBirthDate).toHaveBeenCalledWith(null));
       });
@@ -216,12 +220,10 @@ describe("SetupFlow", () => {
         expect(screen.queryByText(FUTURE_BIRTH_DATE)).toBeNull();
       });
 
-      it("treats a half-typed date as invalid, not as cleared", async () => {
+      it("treats unreadable text as invalid, not as cleared or unchanged", async () => {
         renderFlow({ step: "about", birthDate: "2004-03-14" });
         fireEvent.click(radio(/not from UBC/));
-        // What a browser reports while a segment of the date is blank.
-        Object.defineProperty(birthday(), "validity", { value: { badInput: true }, configurable: true });
-        setBirthday("");
+        enterBirthday("March 2004");
         submit();
         expect(await screen.findByText(INVALID_BIRTH_DATE)).toBeTruthy();
         expect(client.saveBirthDate).not.toHaveBeenCalled();
@@ -230,7 +232,7 @@ describe("SetupFlow", () => {
 
       it("isn't saved by Skip for now", async () => {
         renderFlow({ step: "about" });
-        setBirthday("2004-03-14");
+        enterBirthday("2004-03-14");
         fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
         await waitFor(() => expect(heading().textContent).toBe("Any dietary needs?"));
         expect(client.saveBirthDate).not.toHaveBeenCalled();
@@ -240,7 +242,7 @@ describe("SetupFlow", () => {
         client.saveAbout.mockResolvedValue({ ok: false, error: USER_TYPE_LOCKED_MESSAGE });
         renderFlow({ step: "about" });
         fireEvent.click(radio(/faculty member/));
-        setBirthday("2004-03-14");
+        enterBirthday("2004-03-14");
         submit();
         expect((await screen.findByRole("alert")).textContent).toBe(USER_TYPE_LOCKED_MESSAGE);
         submit();
