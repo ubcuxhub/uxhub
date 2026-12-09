@@ -1,6 +1,7 @@
 import type { SeedRegistration, SeedUser } from "../data/users.ts";
 import type { SeedEvent } from "../data/events.ts";
-import { isCrowdEmail } from "../data/crowd.ts";
+import { CROWD_EMAIL_DOMAINS } from "../data/crowd.ts";
+import { isCrowdMember, type CrowdRecognition } from "./crowd-recognition.ts";
 import type { TablesInsert } from "../../../src/lib/supabase/database.types.ts";
 import {
   decodeCheckboxResponse,
@@ -147,12 +148,17 @@ function assertUnique(values: string[], label: string): void {
   }
 }
 
+/** The default dataset's crowd, for callers that don't name one. */
+const DEFAULT_CROWD: CrowdRecognition = { kind: "domains", domains: CROWD_EMAIL_DOMAINS };
+
 export function validateUserFixtures(
   users: SeedUser[],
   events: SeedEvent[],
   memberships: TablesInsert<"membership_types">[],
-  now = new Date()
+  now = new Date(),
+  crowd: CrowdRecognition = DEFAULT_CROWD
 ): void {
+  const isCrowdEmail = (email: string) => isCrowdMember(crowd, email);
   const eventBySlug = new Map(events.map((event) => [event.event.slug, event]));
   const membershipBySlug = new Map(
     memberships.map((membership) => [membership.slug, membership])
@@ -181,7 +187,8 @@ export function validateUserFixtures(
       throw new Error(`"${user.email}" has an untrimmed last name`);
     }
     // Login fixtures have a password and an ordinary address; the crowd has
-    // neither, and its reserved domains are how the prune recognises it.
+    // neither, and its reserved domains (or, for the tutorial dataset, its
+    // listed addresses) are how the prune recognises it.
     if (user.password === null) {
       if (!isCrowdEmail(user.email)) {
         throw new Error(`"${user.email}" has no password but is not on a crowd domain`);

@@ -42,6 +42,14 @@ manager, and `new-member@example.com` starts member setup at step 1. The grid is
 To sync seed changes without destroying local data, run `pnpm seed`. Use
 `pnpm seed --dry-run` to preview the reconciliation.
 
+For filming the tutorial videos, `pnpm supabase:local --tutorials` (stage 1)
+or `pnpm supabase:local --tutorials=<1-9>` resets the database and seeds the
+tutorial dataset instead, at the state just before that video. The two
+datasets never share a database: the seed refuses to write one over the
+other, so switch back with a plain `pnpm supabase:local`. See
+[`docs/tutorial-filming.md`](../docs/tutorial-filming.md) and the
+[tutorial dataset](../scripts/seed/README.md#tutorial-dataset) section.
+
 ### What `pnpm seed` deletes
 
 The seed reconciles *to* its data, so by default it also removes seed-owned rows

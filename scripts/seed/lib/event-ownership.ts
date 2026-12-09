@@ -22,6 +22,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { CROWD_EMAIL_DOMAINS } from "../data/crowd.ts";
 import { FORMER_REVIEWER } from "../data/review-notes.ts";
+import { crowdEmailFilter, type CrowdRecognition } from "./crowd-recognition.ts";
 import type { SeedEvent } from "../data/events.ts";
 import type { SeedUser } from "../data/users.ts";
 
@@ -195,8 +196,23 @@ export async function findEventHolders(
 }
 
 /**
+ * Which profiles besides the dataset's own login fixtures the seed owns: its
+ * crowd, and the former reviewer's address (null when the dataset has none).
+ * Defaults to the default dataset's.
+ */
+export interface SeedOwnedScope {
+  crowd: CrowdRecognition;
+  formerReviewerEmail: string | null;
+}
+
+const DEFAULT_SCOPE: SeedOwnedScope = {
+  crowd: { kind: "domains", domains: CROWD_EMAIL_DOMAINS },
+  formerReviewerEmail: FORMER_REVIEWER.email,
+};
+
+/**
  * The profiles the seed owns: the login fixtures (current and retired), the
- * former reviewer, and every crowd-domain profile without an Auth user, listed
+ * former reviewer, and every crowd profile without an Auth user, listed
  * or not (the crowd prune deletes the unlisted ones). A crowd-domain profile
  * somebody signed up with has an Auth user, so it is not the seed's.
  *
@@ -206,12 +222,13 @@ export async function findEventHolders(
 export async function fetchSeedOwnedProfileIds(
   supabase: SupabaseClient,
   users: readonly SeedUser[],
-  retiredEmails: readonly string[]
+  retiredEmails: readonly string[],
+  scope: SeedOwnedScope = DEFAULT_SCOPE
 ): Promise<string[]> {
   const loginEmails = [
     ...users.filter((user) => user.password !== null).map((user) => user.email),
     ...retiredEmails,
-    FORMER_REVIEWER.email,
+    ...(scope.formerReviewerEmail ? [scope.formerReviewerEmail] : []),
   ];
 
   const { data: logins, error: loginError } = await supabase
@@ -224,7 +241,7 @@ export async function fetchSeedOwnedProfileIds(
     .from(TABLE.userInfo)
     .select("id")
     .is("auth_user_id", null)
-    .or(CROWD_EMAIL_DOMAINS.map((domain) => `email.like.*@${domain}`).join(","));
+    .or(crowdEmailFilter(scope.crowd));
   if (crowdError) throw new Error(`Reading crowd profiles failed: ${crowdError.message}`);
 
   return [...(logins ?? []), ...(crowd ?? [])].map((row) => row.id as string);

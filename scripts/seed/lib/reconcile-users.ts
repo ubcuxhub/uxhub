@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 
 import type { SeedRegistration, SeedUser } from "../data/users.ts";
-import { CROWD_EMAIL_DOMAINS } from "../data/crowd.ts";
+import { crowdEmailFilter, type CrowdRecognition } from "./crowd-recognition.ts";
 import { formatUserName } from "../../../src/lib/user-name.ts";
 import { emptyCounts, type Counts } from "./reconcile.ts";
 import { planPrune, pruneKey } from "./prune.ts";
@@ -207,7 +207,7 @@ async function inspectIdentityState(
       if (profileByEmail.get(fixture.email)?.auth_user_id) {
         throw new Error(
           `Crowd profile "${fixture.email}" is linked to an Auth user; refusing to overwrite it. ` +
-            "Crowd domains are reserved for the seed (data/crowd.ts)."
+            "Crowd addresses are reserved for the seed (data/crowd.ts, data/tutorials/crowd.ts)."
         );
       }
       continue;
@@ -1574,10 +1574,10 @@ export async function pruneUserFixtures(
 }
 
 /**
- * Deletes crowd accounts `data/crowd.ts` no longer lists, with everything they
- * hold. Only rows on a crowd domain with no Auth user are candidates: one
- * somebody signed up with has stopped being the seed's (the reconcile refuses
- * to write it, too).
+ * Deletes crowd accounts the dataset's crowd no longer lists, with everything
+ * they hold. Only rows `crowd` recognises (a crowd domain, or a listed
+ * address) with no Auth user are candidates: one somebody signed up with has
+ * stopped being the seed's (the reconcile refuses to write it, too).
  *
  * Tickets and applications are `no action` on `user_info`, so they go first;
  * their check-ins and answers cascade, as do purchases off the profile.
@@ -1585,12 +1585,13 @@ export async function pruneUserFixtures(
 export async function pruneCrowdProfiles(
   supabase: SupabaseClient,
   crowdEmails: readonly string[],
+  crowd: CrowdRecognition,
   options: { dryRun: boolean }
 ): Promise<number> {
   const { data, error } = await supabase
     .from(TABLE.userInfo)
     .select("id, email, auth_user_id")
-    .or(CROWD_EMAIL_DOMAINS.map((domain) => `email.like.*@${domain}`).join(","));
+    .or(crowdEmailFilter(crowd));
   if (error) throw new Error(`Reading crowd profiles failed: ${error.message}`);
 
   const plan = planPrune(

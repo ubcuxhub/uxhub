@@ -9,7 +9,11 @@ pnpm seed --target=prod    # prod: add and refresh demo events, never delete
 pnpm seed --dry-run        # print the plan, write nothing
 pnpm seed --no-prune       # local: sync without deleting
 pnpm seed --only=events    # storage | memberships | events | users
+pnpm seed --dataset=tutorials --stage=5   # the tutorial filming dataset
 ```
+
+Everything below describes the `default` dataset unless it says otherwise;
+the [tutorial dataset](#tutorial-dataset) has its own section.
 
 ## Targets
 
@@ -344,7 +348,9 @@ Copy a production edit here by hand to keep local in step.
 | File                     | Role                                                        |
 | ------------------------ | ----------------------------------------------------------- |
 | `index.ts`               | CLI, orchestration, and the prune pass                       |
-| `lib/targets.ts`         | local vs prod resolution and per-target policy               |
+| `datasets.ts`            | the `SeedDataset` seam: the default and tutorial datasets, and the guard against mixing them |
+| `lib/targets.ts`         | local vs prod resolution, per-target policy, and the dataset and stage flags |
+| `lib/crowd-recognition.ts` | how the prune tells a dataset's crowd from other profiles  |
 | `lib/reconcile.ts`       | upsert-by-slug and child reconciliation primitives           |
 | `lib/reconcile-users.ts` | accounts, crowd, purchases, tickets, applications, files, and their prune |
 | `lib/working-drafts.ts`  | unfinished builder drafts, through the builder's save RPC     |
@@ -372,6 +378,74 @@ Changing a slug is safe locally: prune removes the row under the old slug. On
 prod it leaves the old row behind, to be deleted by hand. Changing an event's
 name or overview makes prod skip the existing demo row (see "Which events prod
 writes") until it is deleted by hand.
+
+## Tutorial dataset
+
+A second dataset for filming the tutorial videos against local Supabase
+(`docs/tutorial-filming.md` has the videos, accounts and the event's field
+values). It lives in `data/tutorials/` and is chosen with a flag:
+
+```bash
+pnpm supabase:local --tutorials            # reset, then stage 1
+pnpm supabase:local --tutorials=5          # reset, then the state before video 5
+pnpm seed --dataset=tutorials --stage=5    # re-seed without a reset
+```
+
+`reset-local.sh` turns `--tutorials[=N]` into `--dataset=tutorials --stage=N`.
+`--dataset` takes `default` (the default) or `tutorials`; `--stage` takes 1–9,
+only with tutorials, and defaults to 1. Unknown values fail with the
+supported list. `--target=prod` refuses the tutorial dataset.
+
+**The datasets never share a database.** The seed reconciles to one dataset and
+prunes what it doesn't describe, so a run that finds the other dataset's
+marker accounts (`DEFAULT_MARKER_EMAILS` in `datasets.ts`,
+`TUTORIAL_MARKER_EMAILS` in `data/tutorials/users.ts`) stops before writing
+and names the reset command to use. Switch datasets with `pnpm supabase:local`
+or `pnpm supabase:local --tutorials[=N]`. Moving between stages works without
+a reset (`pnpm seed --dataset=tutorials --stage=N`), since each stage is a
+reconcile like any other, but a reset is the reliable way to retake a video.
+
+`datasets.ts` is the seam: a `SeedDataset` holds the events, users and crowd,
+working drafts, teams, reviewer notes, membership tiers, retired fixture
+emails, crowd recognition and former reviewer a run writes. `index.ts` and
+`lib/` take it as a value and never import `data/` themselves. The default
+dataset wraps the files above unchanged. Stages are filtered in the tutorial
+builders (`data/tutorials/`), so the reconcile code is stage-unaware.
+
+| Stage | State (just before video N) |
+| --- | --- |
+| 1 | Background data only. No tutorial event, no Jane Doe |
+| 2 | Tutorial event (`design-challenge`) published, with agenda, applications and teams as video 1 sets them up. No Jane Doe: she signs up on camera |
+| 3 | Jane Doe signed up, setup done, no membership |
+| 4 | Jane has an Explorer membership, no application |
+| 5 | Jane's application submitted, with nine crowd applications; John Doe accepted with a ticket; three reviewer notes |
+| 6 | Jane accepted with a ticket. No teams |
+| 7 | The event is happening on the run day, check-in open. Jane owns Sticky Notes, which John joined; two crowd teams; two ticket holders without a team (for TUT-002's staff placement) |
+| 8–9 | Same as 7 |
+
+Each stage holds everything the stage before does; only statuses move on (the
+queue's applications are decided at stage 7). Before stage 7 the event is two
+weeks after the run with applications open; from stage 7 it starts at the top
+of the hour before the run (17:00 at the latest) and runs six and a half hours.
+Decision release is off (`SeedEvent.decisionRelease`), so an applicant sees a
+decision at once. Dates stay relative to the run.
+
+Accounts (password `123456`): `tutorial-admin1@example.com` and
+`tutorial-admin2@example.com` (admin, "Admin 1" and "Admin 2"),
+`tutorial-manager1@example.com` and `tutorial-manager2@example.com` (manager,
+Club Settings), `jane.doe@example.com` (from stage 3), `john.doe@example.com`
+and `bob.smith@example.com`. The crowd is 25 profile-only members with
+ordinary names on `@example.com`. Because it shares the domain with the login
+accounts, the prune recognises it by its listed addresses
+(`TUTORIAL_CROWD_EMAILS`), not by domain: an account created on camera, such
+as Jane at stages 1–2, is never pruned. Background data: four past events with
+attendees and check-ins, two upcoming published events and one draft.
+Membership tiers are `data/membership-types.ts`. No working drafts, no retired
+fixtures, no former reviewer.
+
+`lib/tutorial-dataset.test.ts` holds every stage to the validators, each stage
+to containing the one before, stage 7's event to happening on the run day, and
+the data to the spec's accounts with no test-looking names or domains.
 
 ## Production payment smoke test
 
