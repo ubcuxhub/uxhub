@@ -38,6 +38,14 @@ function redirectToExpiredLink(origin: string, nextPath: string) {
   );
 }
 
+/**
+ * The OTP types our email templates put on their links: `email` for a sign-up
+ * confirmation, `recovery` for a password reset. Anything else is ignored.
+ */
+function readEmailOtpType(value: string | null): "email" | "recovery" | null {
+  return value === "email" || value === "recovery" ? value : null;
+}
+
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
   const { searchParams } = requestUrl;
@@ -50,6 +58,8 @@ export async function GET(request: NextRequest) {
     searchParams.get("error_description") || searchParams.get("error");
 
   const errorCode = searchParams.get("error_code");
+  const tokenHash = searchParams.get("token_hash");
+  const otpType = readEmailOtpType(searchParams.get("type"));
 
   // Every way out to /auth/error below logs a stable event at `warn`: these
   // are expected-ish (a cancelled consent screen, a reused link), so they
@@ -65,7 +75,13 @@ export async function GET(request: NextRequest) {
     return redirectToAuthError(origin, "callback", nextPath);
   }
 
-  if (!code) {
+  const link = code
+    ? ({ kind: "code", code } as const)
+    : tokenHash && otpType
+      ? ({ kind: "token_hash", tokenHash, otpType } as const)
+      : null;
+
+  if (!link) {
     log.warn("auth.callback_missing_code");
     return redirectToAuthError(origin, "callback", nextPath);
   }
@@ -74,10 +90,24 @@ export async function GET(request: NextRequest) {
     const supabase = await withDeadline(() => createClient(), {
       operation: "Authentication callback",
     });
-    const { error: exchangeError } = await withDeadline(
-      () => supabase.auth.exchangeCodeForSession(code),
-      { operation: "Authentication code exchange" },
-    );
+    // Email links carry a token hash, verified here on the server, so they
+    // work in whichever browser opens them: a mail app's built-in browser has
+    // none of the PKCE state a `code` exchange needs. OAuth still returns a
+    // `code`.
+    const { error: exchangeError } =
+      link.kind === "code"
+        ? await withDeadline(
+            () => supabase.auth.exchangeCodeForSession(link.code),
+            { operation: "Authentication code exchange" },
+          )
+        : await withDeadline(
+            () =>
+              supabase.auth.verifyOtp({
+                token_hash: link.tokenHash,
+                type: link.otpType,
+              }),
+            { operation: "Email link verification" },
+          );
 
     if (exchangeError) {
       const exchangeCode = readErrorCode(exchangeError) ?? null;

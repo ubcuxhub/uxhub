@@ -23,6 +23,23 @@ export type CurrentUserResult =
   | { status: "error"; code: AuthErrorCode };
 
 /**
+ * Reads the profile, trying once more if the first read fails. A dropped
+ * connection to the database API is the usual cause, and the second read
+ * nearly always succeeds; without it the member lands on an error page.
+ */
+async function readProfile(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  authUserId: string,
+): Promise<UserInfoRow | null> {
+  try {
+    return await fetchUserInfoByAuthId(supabase, authUserId);
+  } catch (error) {
+    log.warn("auth.profile_read_retried", { ...errorFields(error), authUserId });
+    return fetchUserInfoByAuthId(supabase, authUserId);
+  }
+}
+
+/**
  * Resolves the signed-in user once per request.
  *
  * `(app)/layout.tsx` and every page's `requireAdmin()` both need the current
@@ -56,7 +73,7 @@ export const loadCurrentUser = cache(async (): Promise<CurrentUserResult> => {
   // repair below, which writes, on a database hiccup.
   let existing: UserInfoRow | null;
   try {
-    existing = await fetchUserInfoByAuthId(supabase, authUser.id);
+    existing = await readProfile(supabase, authUser.id);
   } catch (error) {
     log.error("auth.profile_read_failed", {
       ...errorFields(error),
@@ -92,7 +109,7 @@ export const loadCurrentUser = cache(async (): Promise<CurrentUserResult> => {
 
   let repaired: UserInfoRow | null;
   try {
-    repaired = await fetchUserInfoByAuthId(supabase, authUser.id);
+    repaired = await readProfile(supabase, authUser.id);
   } catch (error) {
     log.error("auth.profile_read_failed", {
       ...errorFields(error),

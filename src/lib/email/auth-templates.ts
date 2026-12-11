@@ -17,18 +17,25 @@
 import { ctaButton, renderEmailLayout } from "./layout.ts";
 
 /**
- * `{{ .ConfirmationURL }}` rather than `{{ .TokenHash }}` on purpose: it
- * honours the `emailRedirectTo` each form sets, so confirmation links reach
- * `/auth/callback`, which creates the `user_info` profile row.
+ * The link goes to the `emailRedirectTo` each form sets (`/auth/callback?next=…`,
+ * so `{{ .RedirectTo }}` already has a query string) with the token hash
+ * appended. The callback verifies it on the server and creates the
+ * `user_info` profile row.
+ *
+ * Not `{{ .ConfirmationURL }}`: that link ends in a PKCE `code` exchange, which
+ * only works in the browser that asked for the email. Mail apps often open
+ * links in their own browser, where it fails after the token is already spent.
  */
-const CONFIRMATION_URL = "{{ .ConfirmationURL }}";
+function emailLink(type: "email" | "recovery") {
+  return `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=${type}`;
+}
 
-function fallbackLink() {
+function fallbackLink(url: string) {
   return `<p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:#6b7280;">
     If the button doesn’t work, paste this link into your browser:
   </p>
   <p style="margin:0 0 24px;font-size:13px;line-height:1.5;word-break:break-all;">
-    <a href="${CONFIRMATION_URL}" style="color:#4b5563;">${CONFIRMATION_URL}</a>
+    <a href="${url}" style="color:#4b5563;">${url}</a>
   </p>`;
 }
 
@@ -43,8 +50,8 @@ export function renderConfirmationEmail() {
     intro:
       "Thanks for signing up for UX Hub. Confirm your email address to finish creating your account.",
     body: [
-      ctaButton({ label: "Confirm email address", url: CONFIRMATION_URL }),
-      fallbackLink(),
+      ctaButton({ label: "Confirm email address", url: emailLink("email") }),
+      fallbackLink(emailLink("email")),
       note("If you didn’t create a UX Hub account, you can ignore this email."),
     ].join("\n"),
   });
@@ -56,8 +63,8 @@ export function renderRecoveryEmail() {
     intro:
       "We received a request to reset the password for your UX Hub account. Choose a new one below.",
     body: [
-      ctaButton({ label: "Choose a new password", url: CONFIRMATION_URL }),
-      fallbackLink(),
+      ctaButton({ label: "Choose a new password", url: emailLink("recovery") }),
+      fallbackLink(emailLink("recovery")),
       note(
         "If you didn’t request a password reset, you can ignore this email — your password will stay the same."
       ),

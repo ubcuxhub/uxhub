@@ -5,6 +5,7 @@ import { GET } from "./route";
 
 const authMocks = vi.hoisted(() => ({
   exchangeCodeForSession: vi.fn(),
+  verifyOtp: vi.fn(),
   getUser: vi.fn(),
 }));
 
@@ -45,6 +46,7 @@ describe("GET /auth/callback", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     authMocks.exchangeCodeForSession.mockResolvedValue({ error: null });
+    authMocks.verifyOtp.mockResolvedValue({ error: null });
     authMocks.getUser.mockResolvedValue({
       data: {
         user: {
@@ -283,6 +285,69 @@ describe("GET /auth/callback", () => {
     expect(location.toString()).not.toContain("raw%20provider%20details");
     expect(logMocks.error).toHaveBeenCalledWith("auth.callback_failed", {
       errorType: "Error",
+    });
+  });
+
+  describe("token-hash email links", () => {
+    it("verifies a confirmation link on the server, without a PKCE exchange", async () => {
+      const response = await GET(
+        new NextRequest(
+          "https://example.com/auth/callback?next=%2Fportal%2Fevents%2Fx%2Fapply&token_hash=pkce_abc&type=email",
+        ),
+      );
+
+      expect(authMocks.verifyOtp).toHaveBeenCalledWith({
+        token_hash: "pkce_abc",
+        type: "email",
+      });
+      expect(authMocks.exchangeCodeForSession).not.toHaveBeenCalled();
+      expect(ensureUserInfo).toHaveBeenCalled();
+      expect(response.headers.get("location")).toBe(
+        "https://example.com/portal/events/x/apply",
+      );
+    });
+
+    it("verifies a recovery link and lands on the password form", async () => {
+      const response = await GET(
+        new NextRequest(
+          "https://example.com/auth/callback?next=%2Fauth%2Fupdate-password&token_hash=h&type=recovery",
+        ),
+      );
+
+      expect(authMocks.verifyOtp).toHaveBeenCalledWith({
+        token_hash: "h",
+        type: "recovery",
+      });
+      expect(response.headers.get("location")).toBe(
+        "https://example.com/auth/update-password",
+      );
+    });
+
+    it("sends a reused link to the expired screen", async () => {
+      authMocks.verifyOtp.mockResolvedValue({
+        error: { code: "otp_expired", message: "expired" },
+      });
+
+      const response = await GET(
+        new NextRequest(
+          "https://example.com/auth/callback?next=%2Fportal&token_hash=h&type=email",
+        ),
+      );
+
+      expect(response.headers.get("location")).toBe(
+        "https://example.com/auth/link-expired?type=verify",
+      );
+    });
+
+    it("ignores a token hash with a type our emails never send", async () => {
+      await GET(
+        new NextRequest(
+          "https://example.com/auth/callback?token_hash=h&type=invite",
+        ),
+      );
+
+      expect(authMocks.verifyOtp).not.toHaveBeenCalled();
+      expect(logMocks.warn).toHaveBeenCalledWith("auth.callback_missing_code");
     });
   });
 });

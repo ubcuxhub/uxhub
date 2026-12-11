@@ -84,4 +84,22 @@ describe("LinkExpiredMessage", () => {
     expect(screen.getByText("Enter a valid email address.")).toBeTruthy();
     expect(authMocks.resend).not.toHaveBeenCalled();
   });
+
+  it("leads a used confirmation link with sign-in, keeping next", () => {
+    render(<LinkExpiredMessage type="verify" nextPath="/portal/events/x/apply" />);
+
+    expect(screen.getByText("This link no longer works")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Sign in" }).getAttribute("href"),
+    ).toBe("/auth/login?next=%2Fportal%2Fevents%2Fx%2Fapply");
+    expect(screen.getByRole("button", { name: "Send new link" })).toBeTruthy();
+  });
+
+  it("links plain sign-in when the destination is the portal", () => {
+    render(<LinkExpiredMessage type="verify" />);
+
+    expect(
+      screen.getByRole("link", { name: "Sign in" }).getAttribute("href"),
+    ).toBe("/auth/login");
+  });
 });
