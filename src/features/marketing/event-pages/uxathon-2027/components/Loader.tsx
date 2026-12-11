@@ -1,36 +1,40 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { LOADER_HTML, PRE_PAINT_SCRIPT } from "@/features/marketing/event-pages/uxathon-2027/lib/loader-markup";
 import { playLoader } from "@/features/marketing/event-pages/uxathon-2027/lib/loader";
-
-const WRAP_ID = "ux-loader";
+import { prefersReducedMotion } from "@/features/marketing/event-pages/uxathon-2027/lib/reduced-motion";
 
 /**
- * The loading animation, once per browser session and only on a full page load (their root layout
- * inlined it; here it lives in the page). The server renders its markup so it covers the first paint,
- * then the pre-paint script removes it if this session has seen it. Once hydrated, an effect plays
- * it (`lib/loader.js`, which fires `loader:reveal` for the hero) and undoes everything on unmount.
+ * The loading animation, on every visit (their root layout inlined it; here it lives in the page).
+ * An effect plays it (`lib/loader.js`, which fires `loader:reveal` for the hero and removes its
+ * markup when it ends) and undoes everything on unmount.
  *
- * On a soft navigation there is no markup at all: React builds the page on the client, where the
- * inline script never runs, so nothing would remove it, and the hero would wait for a loader that
- * never plays. The script is `text/plain` there, as in `ForceLightTheme`.
+ * The hero waits under it in its start state, the `entering` class on the page's root. On a full
+ * load the server renders the markup, so it covers the first paint, and the inline script adds the
+ * class as the HTML is parsed. On a client navigation React builds the page on the client, where an
+ * inline script never runs, so the layout effect adds the class before the first paint instead. The
+ * script is `text/plain` there: React warns about any executable `<script>` it creates (the
+ * pattern in `ForceLightTheme`).
  */
 export function Loader({ finalDate }: { finalDate: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  // Server, and hydrating a full load: the markup (the DOM keeps whatever the script left).
-  // A client navigation: the server's wrapper isn't in the document, so none.
-  const [markup] = useState(() =>
-    typeof document === "undefined" || document.getElementById(WRAP_ID) ? LOADER_HTML : "",
-  );
 
-  useEffect(() => {
-    if (!ref.current?.querySelector("#loader")) return;
-    return playLoader(finalDate);
-  }, [finalDate]);
+  useLayoutEffect(() => {
+    const wrap = ref.current!;
+    // A play that ended removed the markup; if React kept this DOM (a page it hid and showed
+    // again), put it back so this visit plays too.
+    if (!wrap.querySelector("#loader")) wrap.innerHTML = LOADER_HTML;
+    const root = wrap.parentElement!;
+    if (!prefersReducedMotion()) root.classList.add("entering");
+    // useHeroEntrance drops the class when the hero starts; this covers leaving before it does.
+    return () => root.classList.remove("entering");
+  }, []);
+
+  useEffect(() => playLoader(finalDate), [finalDate]);
 
   return (
     <>
-      <div id={WRAP_ID} ref={ref} dangerouslySetInnerHTML={{ __html: markup }} suppressHydrationWarning />
+      <div ref={ref} dangerouslySetInnerHTML={{ __html: LOADER_HTML }} suppressHydrationWarning />
       <script
         type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
         suppressHydrationWarning
