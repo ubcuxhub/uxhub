@@ -27,7 +27,7 @@ it("edits and reorders questions while preserving ids and omitted historical des
   expect(values[1]).toMatchObject({ id: "one", question: "Why attend?", description: "Retained description" });
   expect(values[2].response).toBe("file_upload");
 });
-it("keeps editing open after applications open, with each field limited by what is saved", () => {
+it("keeps editing open after applications open, with only the type and saved options fixed", () => {
   render(<Form locked />);
   expect(screen.getByText(/Applications are open/)).toBeTruthy();
   expect(screen.getByText(/UX Hub execs can still reword/)).toBeTruthy();
@@ -38,14 +38,15 @@ it("keeps editing open after applications open, with each field limited by what 
   expect((screen.getAllByRole("checkbox", { name: "Required" })[1] as HTMLInputElement).disabled).toBe(false);
   // The type is fixed, and says why.
   expect(screen.getAllByText("The response type can't change after applications open.")).toHaveLength(2);
-  // A saved limit can only be raised.
+  // A saved limit can be lowered, raised or cleared; tightening says who it binds.
   const limit = screen.getByLabelText(/Maximum characters/) as HTMLInputElement;
-  expect(limit.min).toBe("200");
+  expect(limit.min).toBe("1");
   expect(limit.disabled).toBe(false);
   fireEvent.change(limit, { target: { value: "100" } });
-  expect(screen.getByText(/you can only raise the character limit, which is 200/)).toBeTruthy();
-  fireEvent.change(limit, { target: { value: "300" } });
+  expect(screen.getByText(/Submitted applications aren't re-checked, and a draft over the limit/)).toBeTruthy();
   expect(screen.queryByText(/you can only raise/)).toBeNull();
+  fireEvent.change(limit, { target: { value: "300" } });
+  expect(screen.queryByText(/a draft over the limit/)).toBeNull();
   // Saved options can't change, but new ones can be added and edited.
   expect((screen.getByLabelText("Question 2, option 1") as HTMLInputElement).disabled).toBe(true);
   expect((screen.getByRole("button", { name: "Remove option 2" }) as HTMLButtonElement).disabled).toBe(true);
@@ -57,15 +58,18 @@ it("keeps editing open after applications open, with each field limited by what 
   fireEvent.click(screen.getByRole("button", { name: "Short form" }));
   expect(screen.getAllByLabelText("Question")).toHaveLength(3);
 });
-it("disables the limit of a saved question whose answers have none", () => {
+it("lets a limit be added to a saved question whose answers have none", () => {
   const unlimited = [{ ...questions[0], max_char_limit: "" as const }];
   function Unlimited() {
     const form = useApplicationQuestions(() => {}, unlimited);
     return <ApplicationQuestionsSection enabled registrationModeOwned locked savedQuestions={unlimited} applicationTemplate={form.applicationTemplate} questionErrors={{}} onMove={() => {}} onEnabledChange={() => {}} onAdd={() => {}} onRemove={() => {}} onUpdate={form.updateApplicationQuestion} onAddResponseOption={() => {}} onUpdateResponseOption={() => {}} onRemoveResponseOption={() => {}} />;
   }
   render(<Unlimited />);
-  expect((screen.getByLabelText(/Maximum characters/) as HTMLInputElement).disabled).toBe(true);
-  expect(screen.getByText(/one can't be added after applications open/)).toBeTruthy();
+  const limit = screen.getByLabelText(/Maximum characters/) as HTMLInputElement;
+  expect(limit.disabled).toBe(false);
+  fireEvent.change(limit, { target: { value: "250" } });
+  expect(limit.value).toBe("250");
+  expect(screen.getByText(/a draft over the limit/)).toBeTruthy();
 });
 it("retires and restores a saved question, and only removes one that was never saved", () => {
   render(<Form locked />);
