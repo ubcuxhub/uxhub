@@ -671,11 +671,19 @@ the default deadline for new offers; changing it doesn't move outstanding
 offers, reopen expired ones or send emails.
 
 First submission records a durable `questions_locked_at`. Application drafts
-alone do not lock questions. After submission the builder shows ordered summaries,
-and direct question writes and atomic saves reject changes, additions, removals
-and replacements. Unchanged saves preserve question/response identity and stored
-descriptions. The lock survives application removal. Event deletion retains its
-existing payment protections and cascade behaviour. Question edits and submission
+alone do not lock questions. After it, questions stay editable within rules that
+never make a submitted application invalid, enforced by
+`guard_locked_application_question` (direct writes and the atomic save alike) and
+mirrored in the builder: wording, order, `is_required` and new questions are
+free; a character or file size limit can only be raised or cleared; file types
+can only be widened; options can only be appended; the response type never
+changes. A question is never deleted: the builder retires it (`retired_at`),
+which hides it from applicants and from the required-answer check while review
+still shows it, labelled "Retired", beside its answers. A wording change stamps
+`content_edited_at`. A question made required binds drafts and new submissions
+only; submitted applications are never re-validated. The lock survives
+application removal. Event deletion retains its existing payment protections and
+cascade behaviour. Question edits and submission
 serialize on the event row; submission validates the question set it locks.
 
 Before that lock, the builder supports Short form, Long form, Checkboxes,

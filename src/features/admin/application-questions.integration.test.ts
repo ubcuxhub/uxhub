@@ -7,7 +7,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { Database } from "@/lib/supabase/database.types";
-import { withFixtures, type Fixtures } from "@/test/integration";
+import { fetchActiveApplicationQuestions, fetchApplicationQuestions } from "@/lib/supabase-helpers/event-applications";
+import { clientAs, withFixtures, type Fixtures } from "@/test/integration";
 
 type ResponseType = Database["public"]["Enums"]["response_type"];
 type ApplicationStatus = Database["public"]["Enums"]["event_application_status"];
@@ -238,7 +239,7 @@ describe("save_admin_event_atomically: application questions", () => {
 
       expect(error?.hint).toBe("APPLICATION_QUESTIONS_CONFLICT");
       expect(error?.message).toBe(
-        'Application questions are locked after the first submitted application. Reload the event form.'
+        'Application questions can\'t be deleted after the first application is submitted, because that would delete its answers. Retire "Why?" instead.'
       );
       const rows = await questionsOf(fixtures, created.id);
       expect(rows.map((row) => [row.id, row.question])).toEqual([
@@ -407,31 +408,18 @@ describe("save_admin_event_atomically: application questions", () => {
 
 
 describe("submitted question lock", () => {
-  it.each(["submitted", "accepted", "waitlisted", "rejected"] as const)("rejects every edit for %s, even without answers, preserving descriptions and ids", status => withFixtures(async fixtures => {
+  it.each(["submitted", "accepted", "waitlisted", "rejected"] as const)("still refuses to delete a question, and keeps ids, for %s", status => withFixtures(async fixtures => {
     const created = await save(fixtures, [{ ...why, description: "Historical instructions" }, year]);
     const original = await questionsOf(fixtures, created.id);
     await apply(fixtures, created.id, status, {});
-    const unchanged = original.map(q => ({ ...q, id: q.id }));
-    expect((await attemptSave(fixtures, unchanged, created.id)).error).toBeNull();
-    const changes = [
-      [{ ...unchanged[0], question: "New text" }, unchanged[1]],
-      [{ ...unchanged[0], description: null }, unchanged[1]],
-      [{ ...unchanged[0], is_required: true }, unchanged[1]],
-      [{ ...unchanged[0], max_char_limit: 600 }, unchanged[1]],
-      [unchanged[0], { ...unchanged[1], response_options: ["New"] }],
-      [{ ...unchanged[1], sort_order: 0 }, { ...unchanged[0], sort_order: 1 }],
-      [unchanged[0]],
-      [...unchanged, team],
-      unchanged.map(q => ({ ...q, id: null })),
-    ];
-    for (const questions of changes) expect((await attemptSave(fixtures, questions, created.id)).error?.hint).toBe("APPLICATION_QUESTIONS_CONFLICT");
-    const direct = await fixtures.supabase.from("event_application_questions").update({ question: "Bypass" }).eq("id", original[0].id);
-    expect(direct.error?.hint).toBe("APPLICATION_QUESTIONS_CONFLICT");
+    expect((await attemptSave(fixtures, original, created.id)).error).toBeNull();
+    // Leaving a saved question out of a save is a delete; so is a new id.
+    expect((await attemptSave(fixtures, [original[0]], created.id)).error?.hint).toBe("APPLICATION_QUESTIONS_CONFLICT");
+    expect((await attemptSave(fixtures, original.map(q => ({ ...q, id: null })), created.id)).error?.hint).toBe("APPLICATION_QUESTIONS_CONFLICT");
     const removed = await fixtures.supabase.from("event_application_questions").delete().eq("id", original[0].id);
     expect(removed.error?.hint).toBe("APPLICATION_QUESTIONS_CONFLICT");
-    const inserted = await fixtures.supabase.from("event_application_questions").insert({ event_id: created.id, question: team.question, response_type: team.response_type });
-    expect(inserted.error?.hint).toBe("APPLICATION_QUESTIONS_CONFLICT");
-    expect(await questionsOf(fixtures, created.id)).toEqual(original);
+    expect(removed.error?.message).toContain("Retire");
+    expect((await questionsOf(fixtures, created.id)).map(({ id, description }) => ({ id, description }))).toEqual(original.map(({ id, description }) => ({ id, description })));
   }));
 
   it("retains the first-submission lock after the application is removed", () => withFixtures(async fixtures => {
@@ -439,6 +427,189 @@ describe("submitted question lock", () => {
     const application = await apply(fixtures, created.id, "submitted", {});
     expect((await fixtures.supabase.from("event_applications").delete().eq("id", application)).error).toBeNull();
     expect((await attemptSave(fixtures, [], created.id)).error?.hint).toBe("APPLICATION_QUESTIONS_CONFLICT");
+  }));
+});
+
+interface RuleCase {
+  name: string;
+  question: QuestionInput;
+  /** Written straight to the table before the first application, which is unlocked. */
+  prepare?: Record<string, unknown>;
+  kind?: "update" | "delete" | "insert";
+  change?: Record<string, unknown>;
+  /** The message the refusal contains; absent when the change is allowed. */
+  reject?: string;
+  after?: (row: Awaited<ReturnType<typeof questionsOf>>[number]) => void;
+}
+
+const RETIRED_AT = "2026-12-01T00:00:00Z";
+const fileQuestion: QuestionInput = { question: "Resume", response_type: "file_upload" };
+
+const ruleCases: RuleCase[] = [
+  { name: "rewording a question", question: why, change: { question: "Why come?", description: "Say more." }, after: row => { expect(row.question).toBe("Why come?"); expect(row.content_edited_at).toBeTruthy(); } },
+  { name: "reordering", question: why, change: { sort_order: 5 }, after: row => { expect(row.sort_order).toBe(5); expect(row.content_edited_at).toBeNull(); } },
+  { name: "making an optional question required", question: team, change: { is_required: true }, after: row => expect(row.is_required).toBe(true) },
+  { name: "making a required question optional", question: { ...team, is_required: true }, change: { is_required: false }, after: row => expect(row.is_required).toBe(false) },
+  { name: "raising a character limit", question: why, change: { max_char_limit: 600 }, after: row => expect(row.max_char_limit).toBe(600) },
+  { name: "clearing a character limit", question: why, change: { max_char_limit: null }, after: row => expect(row.max_char_limit).toBeNull() },
+  { name: "lowering a character limit", question: why, change: { max_char_limit: 400 }, reject: "Existing answers would no longer fit: you can only raise the character limit" },
+  { name: "adding a character limit where there was none", question: team, change: { max_char_limit: 300 }, reject: "you can only raise the character limit" },
+  { name: "raising a file size limit", question: fileQuestion, change: { max_file_size_bytes: 10_000_000 }, after: row => expect(row.max_file_size_bytes).toBe(10_000_000) },
+  { name: "lowering a file size limit", question: fileQuestion, change: { max_file_size_bytes: 1_000_000 }, reject: "you can only raise the file size limit" },
+  { name: "widening the file types", question: fileQuestion, change: { allowed_file_types: ["pdf", "docx"] }, after: row => expect(row.allowed_file_types).toEqual(["pdf", "docx"]) },
+  { name: "no longer restricting file types", question: fileQuestion, change: { restrict_file_types: false }, after: row => expect(row.restrict_file_types).toBe(false) },
+  { name: "narrowing the file types", question: fileQuestion, prepare: { allowed_file_types: ["pdf", "docx"] }, change: { allowed_file_types: ["pdf"] }, reject: "you can only add file types" },
+  { name: "swapping the file types", question: fileQuestion, change: { allowed_file_types: ["docx"] }, reject: "you can only add file types" },
+  { name: "starting to restrict file types", question: fileQuestion, prepare: { restrict_file_types: false, allowed_file_types: null }, change: { restrict_file_types: true, allowed_file_types: ["pdf"] }, reject: "can't start restricting file types" },
+  { name: "appending options", question: year, change: { response_options: ["1", "2", "3", "4"] }, after: row => expect(row.response_options).toEqual(["1", "2", "3", "4"]) },
+  { name: "removing an option", question: year, change: { response_options: ["1", "2"] }, reject: "you can only add options" },
+  { name: "renaming an option", question: year, change: { response_options: ["1", "2", "three"] }, reject: "you can only add options" },
+  { name: "reordering options", question: year, change: { response_options: ["2", "1", "3"] }, reject: "you can only add options" },
+  { name: "clearing the options", question: year, change: { response_options: null }, reject: "you can only add options" },
+  { name: "changing the response type", question: why, change: { response_type: "short_text" }, reject: "The response type of \"Why?\" can't change" },
+  { name: "deleting a question", question: why, kind: "delete", reject: "Retire \"Why?\" instead" },
+  { name: "adding an optional question", question: why, kind: "insert", change: { is_required: false } },
+  { name: "adding a required question", question: why, kind: "insert", change: { is_required: true } },
+  { name: "retiring a question", question: why, change: { retired_at: RETIRED_AT }, after: row => expect(row.retired_at).toBeTruthy() },
+  { name: "restoring a retired question", question: why, prepare: { retired_at: RETIRED_AT }, change: { retired_at: null }, after: row => expect(row.retired_at).toBeNull() },
+];
+
+describe("questions after the first submitted application", () => {
+  async function opened(fixtures: Fixtures, rule: RuleCase) {
+    const created = await save(fixtures, [rule.question]);
+    if (rule.prepare) {
+      const { error } = await fixtures.supabase.from("event_application_questions").update(rule.prepare as never).eq("event_id", created.id);
+      if (error) throw error;
+    }
+    await apply(fixtures, created.id, "submitted", {});
+    return { eventId: created.id, rows: await questionsOf(fixtures, created.id) };
+  }
+
+  /** The error from making the change, through `mode`'s route. */
+  async function attempt(fixtures: Fixtures, rule: RuleCase, mode: "save" | "table", eventId: string, rows: Awaited<ReturnType<typeof questionsOf>>) {
+    const [row] = rows;
+    const added: QuestionInput = { question: "Added later", response_type: "short_text", ...(rule.change as object) };
+    if (mode === "save") {
+      const payload = rule.kind === "delete" ? [] : rule.kind === "insert" ? [row, { ...added, id: null }] : [{ ...row, ...rule.change }];
+      return (await attemptSave(fixtures, payload as QuestionInput[], eventId)).error;
+    }
+    const table = fixtures.supabase.from("event_application_questions");
+    if (rule.kind === "delete") return (await table.delete().eq("id", row.id)).error;
+    if (rule.kind === "insert") return (await table.insert({ event_id: eventId, ...added } as never)).error;
+    return (await table.update(rule.change as never).eq("id", row.id)).error;
+  }
+
+  describe.each(["save", "table"] as const)("through %s", mode => {
+    it.each(ruleCases)("$name", rule => withFixtures(async fixtures => {
+      const { eventId, rows } = await opened(fixtures, rule);
+      const error = await attempt(fixtures, rule, mode, eventId, rows);
+      const after = await questionsOf(fixtures, eventId);
+      if (rule.reject) {
+        expect(error?.hint).toBe("APPLICATION_QUESTIONS_CONFLICT");
+        expect(error?.message).toContain(rule.reject);
+        expect(after).toEqual(rows);
+        return;
+      }
+      expect(error).toBeNull();
+      if (rule.kind === "insert") {
+        expect(after).toHaveLength(2);
+        expect(after.find(row => row.question === "Added later")?.is_required).toBe(Boolean(rule.change?.is_required));
+      } else rule.after?.(after.find(row => row.id === rows[0].id)!);
+      // Whatever was allowed, the submitted application's answers are untouched.
+      expect(after.some(row => row.id === rows[0].id)).toBe(true);
+    }));
+  });
+
+  it("changes nothing before the first submission: wording is not marked edited, deletes work", () => withFixtures(async fixtures => {
+    const created = await save(fixtures, [why, team]);
+    const [whyId, teamId] = created.question_ids;
+    await save(fixtures, [{ ...why, id: whyId, question: "Why come?", max_char_limit: 100 }], created.id);
+    const rows = await questionsOf(fixtures, created.id);
+    expect(rows.map(row => [row.id, row.question, row.max_char_limit, row.content_edited_at, row.retired_at])).toEqual([[whyId, "Why come?", 100, null, null]]);
+    expect(rows.some(row => row.id === teamId)).toBe(false);
+  }));
+
+  it("keeps a retired question through a save that doesn't mention it, as the builder in production sends", () => withFixtures(async fixtures => {
+    const created = await save(fixtures, [why, team]);
+    await apply(fixtures, created.id, "submitted", {});
+    const rows = await questionsOf(fixtures, created.id);
+    await attemptSave(fixtures, [{ ...rows[0], retired_at: RETIRED_AT }, rows[1]], created.id);
+    const legacy = rows.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => key !== "retired_at" && key !== "content_edited_at"))) as unknown as QuestionInput[];
+    expect((await attemptSave(fixtures, legacy, created.id)).error).toBeNull();
+    expect((await questionsOf(fixtures, created.id)).map(row => Boolean(row.retired_at))).toEqual([true, false]);
+  }));
+});
+
+describe("submitting with changed questions", () => {
+  async function liveEvent(fixtures: Fixtures, questions: { question: string; is_required: boolean; sort_order: number }[]) {
+    const event = await fixtures.createEvent({ requires_application: true, status: "active" });
+    const { data, error } = await fixtures.supabase.from("event_application_questions").insert(questions.map(question => ({ event_id: event.id, response_type: "short_text" as const, ...question }))).select().order("sort_order");
+    if (error) throw error;
+    return { event, questions: data };
+  }
+
+  async function draftFor(fixtures: Fixtures, eventId: string, answers: Record<string, string>) {
+    const user = await fixtures.createUser();
+    const client = clientAs(user);
+    const { data, error } = await client.from("event_applications").insert({ event_id: eventId, user_id: user.id, status: "draft" }).select().single();
+    if (error) throw error;
+    const rows = Object.entries(answers).map(([questionId, response]) => ({ application_id: data.id, event_application_question_id: questionId, response }));
+    if (rows.length) {
+      const { error: answerError } = await client.from("event_application_responses").insert(rows);
+      if (answerError) throw answerError;
+    }
+    return { id: data.id, submit: async () => (await client.rpc("submit_event_application", { p_application_id: data.id })).data?.[0] };
+  }
+
+  it("ignores retired questions, and asks them again once restored", () => withFixtures(async fixtures => {
+    const { event, questions } = await liveEvent(fixtures, [
+      { question: "Why?", is_required: true, sort_order: 0 },
+      { question: "Old question", is_required: true, sort_order: 1 },
+    ]);
+    const retire = await fixtures.supabase.from("event_application_questions").update({ retired_at: RETIRED_AT }).eq("id", questions[1].id);
+    expect(retire.error).toBeNull();
+
+    const first = await draftFor(fixtures, event.id, { [questions[0].id]: "Because" });
+    expect(await first.submit()).toMatchObject({ status: "SUBMITTED", missing_question_ids: [] });
+
+    // The first submission locked the questions; restoring is still allowed.
+    expect((await fixtures.supabase.from("event_application_questions").update({ retired_at: null }).eq("id", questions[1].id)).error).toBeNull();
+    const second = await draftFor(fixtures, event.id, { [questions[0].id]: "Because" });
+    expect(await second.submit()).toMatchObject({ status: "INCOMPLETE", missing_question_ids: [questions[1].id] });
+  }));
+
+  it("leaves submitted applications alone when a question becomes required, but holds a draft to it", () => withFixtures(async fixtures => {
+    const { event, questions } = await liveEvent(fixtures, [
+      { question: "Why?", is_required: true, sort_order: 0 },
+      { question: "Link", is_required: false, sort_order: 1 },
+    ]);
+    const submitted = await draftFor(fixtures, event.id, { [questions[0].id]: "Because" });
+    const waiting = await draftFor(fixtures, event.id, { [questions[0].id]: "Because" });
+    expect(await submitted.submit()).toMatchObject({ status: "SUBMITTED" });
+
+    const rows = await questionsOf(fixtures, event.id);
+    expect((await fixtures.supabase.rpc("save_event_application_questions", { p_event_id: event.id, p_questions: rows.map(row => ({ ...row, is_required: true })) as never })).error).toBeNull();
+    // A question added after the lock can be required too.
+    const added = await fixtures.supabase.rpc("save_event_application_questions", { p_event_id: event.id, p_questions: [...rows.map(row => ({ ...row, is_required: true })), { question: "Newer", response_type: "short_text", is_required: true, id: null }] as never });
+    expect(added.error).toBeNull();
+
+    const { data: stored } = await fixtures.supabase.from("event_applications").select("status").eq("id", submitted.id).single();
+    expect(stored?.status).toBe("submitted");
+    const incomplete = await waiting.submit();
+    expect(incomplete?.status).toBe("INCOMPLETE");
+    expect(incomplete?.missing_question_ids).toHaveLength(2);
+    expect(incomplete?.missing_question_ids).toContain(questions[1].id);
+  }));
+
+  it("shows applicants only the questions that aren't retired, and admins all of them", () => withFixtures(async fixtures => {
+    const { event, questions } = await liveEvent(fixtures, [
+      { question: "Why?", is_required: true, sort_order: 0 },
+      { question: "Old question", is_required: false, sort_order: 1 },
+    ]);
+    await fixtures.supabase.from("event_application_questions").update({ retired_at: RETIRED_AT }).eq("id", questions[1].id);
+    const member = clientAs(await fixtures.createUser());
+    expect((await fetchActiveApplicationQuestions(member, event.id)).map(row => row.question)).toEqual(["Why?"]);
+    expect((await fetchApplicationQuestions(fixtures.supabase, event.id)).map(row => row.question)).toEqual(["Why?", "Old question"]);
   }));
 });
 

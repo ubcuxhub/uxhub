@@ -101,6 +101,6 @@ describe("application form configuration", () => {
     if (edited.error) expect(edited.error.hint).toBe("APPLICATION_QUESTIONS_CONFLICT");
     const after = await fixtures.supabase.from("event_application_questions").select().eq("id", q.data.id).single();
     expect(after.data?.question).toBe(edited.error ? "Why?" : "Why attend?");
-    expect((await fixtures.supabase.from("event_application_questions").update({ question: "Late change" }).eq("id", q.data.id)).error?.hint).toBe("APPLICATION_QUESTIONS_CONFLICT");
+    expect((await fixtures.supabase.from("event_application_questions").delete().eq("id", q.data.id)).error?.hint).toBe("APPLICATION_QUESTIONS_CONFLICT");
   }));
 });

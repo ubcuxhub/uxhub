@@ -357,7 +357,7 @@ it("reopens a saved unfinished card as clean while retaining all its values", ()
 
 
 it("preserves saved question identity during a branding save", async () => {
-  const question = { id: "question-1", event_id: event.id, created_at: null, updated_at: null, question: "Why?", description: null, response_type: "short_text" as const, is_required: false, sort_order: 0, max_char_limit: null, response_options: [], restrict_file_types: false, allowed_file_types: [], max_file_size_bytes: null };
+  const question = { id: "question-1", event_id: event.id, created_at: null, updated_at: null, question: "Why?", description: null, response_type: "short_text" as const, is_required: false, sort_order: 0, max_char_limit: null, response_options: [], restrict_file_types: false, allowed_file_types: [], max_file_size_bytes: null, retired_at: null, content_edited_at: null };
   const { result } = renderHook(() => useEventForm({ eventId: event.id, initialEvent: event, initialApplicationQuestions: [question], initialCheckInSessions: [{ id: "session-1", event_id: event.id, agenda_item_id: null, created_at: null, updated_at: null, name: "Doors", start_time: event.starts_at, end_time: event.ends_at }] }));
   act(() => result.current.handleFieldChange("event_colour", "#C983C7"));
   await act(async () => { await result.current.handleSubmit({ preventDefault: vi.fn() } as unknown as FormEvent<HTMLFormElement>); });
@@ -576,7 +576,7 @@ it.each(["new schedule", "cleared hidden schedule"])("requires a complete releas
     id: "question-1", event_id: event.id, created_at: null, updated_at: null,
     question: "Why?", description: null, response_type: "short_text", is_required: false,
     sort_order: 0, max_char_limit: 500, response_options: null, restrict_file_types: false,
-    allowed_file_types: null, max_file_size_bytes: null,
+    allowed_file_types: null, max_file_size_bytes: null, retired_at: null, content_edited_at: null,
   };
   function Form() {
     const form = useEventForm({
@@ -627,7 +627,7 @@ it.each(["new schedule", "cleared hidden schedule"])("requires a complete releas
 describe("drafts with saved event children", () => {
   const storedEvent = { ...event, publish_at: null, description_rich: [{ type: "paragraph", spans: [{ text: event.description! }] }], header_image_url: "https://example.test/header.png", header_colour: null, event_colour: "#C983C7" };
   const session = { id: "session-1", event_id: event.id, agenda_item_id: null, created_at: null, updated_at: null, name: "Doors", start_time: event.starts_at, end_time: event.ends_at };
-  const question = { id: "question-1", event_id: event.id, created_at: null, updated_at: null, question: "Why?", description: null, response_type: "short_text" as const, is_required: false, sort_order: 0, max_char_limit: 500, response_options: null, restrict_file_types: false, allowed_file_types: null, max_file_size_bytes: null };
+  const question = { id: "question-1", event_id: event.id, created_at: null, updated_at: null, question: "Why?", description: null, response_type: "short_text" as const, is_required: false, sort_order: 0, max_char_limit: 500, response_options: null, restrict_file_types: false, allowed_file_types: null, max_file_size_bytes: null, retired_at: null, content_edited_at: null };
   const options = { eventId: event.id, initialEvent: storedEvent, initialCheckInSessions: [session], initialApplicationQuestions: [question] };
   const submit = (result: { current: ReturnType<typeof useEventForm> }) => act(async () => {
     await result.current.handleSubmit({ preventDefault: vi.fn() } as unknown as FormEvent<HTMLFormElement>);

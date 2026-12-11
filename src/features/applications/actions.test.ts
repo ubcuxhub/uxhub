@@ -44,7 +44,7 @@ vi.mock("@/lib/supabase-helpers/events", () => ({ fetchEventById: vi.fn(async ()
 
 const QUESTION_ID = "question-1";
 vi.mock("@/lib/supabase-helpers/event-applications", () => ({
-  fetchApplicationQuestions: vi.fn(async () => [
+  fetchActiveApplicationQuestions: vi.fn(async () => [
     {
       id: QUESTION_ID,
       question: "Why?",

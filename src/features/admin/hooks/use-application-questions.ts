@@ -43,7 +43,7 @@ export function useApplicationQuestions(
   const updateApplicationQuestion = (
     index: number,
     field: keyof ApplicationQuestionTemplate,
-    value: string | ResponseType | number | boolean | string[]
+    value: string | ResponseType | number | boolean | string[] | null
   ) => {
     resetSuccessMessage();
     if (

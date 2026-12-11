@@ -22,7 +22,10 @@ export type ApplicationQuestion = Pick<
   | "is_required"
   | "max_char_limit"
   | "response_options"
->;
+> &
+  Partial<
+    Pick<EventApplicationQuestionRow, "created_at" | "retired_at" | "content_edited_at">
+  >;
 
 /** A checkbox answer is the chosen labels; every other answer is text. */
 export type AnswerValue = string | string[];

@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  Archive,
+  ArchiveRestore,
   ArrowUp,
   ArrowDown,
   LockKeyhole,
@@ -13,6 +15,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { IconButton } from "@/components/ui/icon-button";
@@ -33,10 +36,24 @@ import {
   type ApplicationQuestionTemplate,
 } from "@/features/events/types";
 import { APPLICATION_FILE_MAX_BYTES } from "@/lib/supabase-helpers/application-files";
+import {
+  APPLICATIONS_OPEN_NOTICE,
+  NEWLY_REQUIRED_REASON,
+  NO_NEW_LIMIT_REASON,
+  OPTIONS_LOCKED_REASON,
+  RAISE_LIMIT_REASON,
+  TYPE_LOCKED_REASON,
+  characterLimitIssue,
+  lockedOptionCount,
+  savedQuestion,
+} from "../../lib/application-question-rules";
 
 interface ApplicationQuestionsSectionProps {
   registrationModeOwned?: boolean;
+  /** Applications are open: the first one has been submitted. */
   locked?: boolean;
+  /** The questions as saved, which decide what each may change to once open. */
+  savedQuestions?: ApplicationQuestionTemplate[];
   onMove: (index: number, direction: -1 | 1) => void;
   enabled: boolean;
   applicationTemplate: ApplicationQuestionTemplate[];
@@ -47,7 +64,7 @@ interface ApplicationQuestionsSectionProps {
   onUpdate: (
     index: number,
     field: keyof ApplicationQuestionTemplate,
-    value: string | ResponseType | number | boolean | string[]
+    value: string | ResponseType | number | boolean | string[] | null
   ) => void;
   onAddResponseOption: (index: number) => void;
   onUpdateResponseOption: (
@@ -80,6 +97,7 @@ const choiceTypes = new Set<ResponseType>([
 export function ApplicationQuestionsSection({
   registrationModeOwned = false,
   locked = false,
+  savedQuestions = [],
   onMove,
   enabled,
   applicationTemplate,
@@ -112,7 +130,7 @@ export function ApplicationQuestionsSection({
 
       {enabled && (
         <FieldGroup className="gap-5">
-          {locked && <p className="flex items-start gap-2 rounded-lg bg-muted p-4 text-small"><LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden />Application questions are locked because an application has been submitted.</p>}
+          {locked && <p className="flex items-start gap-2 rounded-lg bg-muted p-4 text-small"><LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden />{APPLICATIONS_OPEN_NOTICE}</p>}
           {questionErrors[-1] && <FieldError>{questionErrors[-1]}</FieldError>}
           {applicationTemplate.map((question, index) => {
             const type = questionTypes.find(
@@ -120,23 +138,32 @@ export function ApplicationQuestionsSection({
             );
             const questionError = questionErrors[index];
             const labelError = questionError === "Question is required." ? questionError : undefined;
-            const answerError = labelError ? undefined : questionError;
+            const saved = locked ? savedQuestion(savedQuestions, question) : undefined;
+            const retired = locked && Boolean(question.retired_at);
+            const limitIssue = characterLimitIssue(question, saved);
+            const answerError = labelError ? undefined : questionError ?? limitIssue ?? undefined;
+            const fixedOptions = lockedOptionCount(saved);
             return (
               <Card key={question.id ?? `application-${index}`} className="gap-4 py-5">
                 <CardHeader className="flex flex-wrap items-center justify-between gap-2 px-5">
-                  <CardTitle className="text-body-medium">Question {index + 1} · {type?.label}</CardTitle>
-                  {!locked && <div className="flex gap-1">
-                    <IconButton className="max-sm:min-h-11 max-sm:min-w-11" label={`Move question ${index + 1} up`} disabled={index === 0} onClick={() => onMove(index, -1)}><ArrowUp aria-hidden /></IconButton>
-                    <IconButton className="max-sm:min-h-11 max-sm:min-w-11" label={`Move question ${index + 1} down`} disabled={index === applicationTemplate.length - 1} onClick={() => onMove(index, 1)}><ArrowDown aria-hidden /></IconButton>
-                    <IconButton className="max-sm:min-h-11 max-sm:min-w-11" variant="ghost" label={`Remove question ${index + 1}`} onClick={() => onRemove(index)}><X aria-hidden /></IconButton>
-                  </div>}
+                  <CardTitle className="flex flex-wrap items-center gap-2 text-body-medium">Question {index + 1} · {type?.label}{retired && <Badge variant="neutral">Retired</Badge>}</CardTitle>
+                  <div className="flex gap-1">
+                    {!retired && <>
+                      <IconButton className="max-sm:min-h-11 max-sm:min-w-11" label={`Move question ${index + 1} up`} disabled={index === 0} onClick={() => onMove(index, -1)}><ArrowUp aria-hidden /></IconButton>
+                      <IconButton className="max-sm:min-h-11 max-sm:min-w-11" label={`Move question ${index + 1} down`} disabled={index === applicationTemplate.length - 1} onClick={() => onMove(index, 1)}><ArrowDown aria-hidden /></IconButton>
+                    </>}
+                    {saved ? (retired
+                      ? <Button type="button" variant="outline" size="sm" className="max-sm:min-h-11" aria-label={`Restore question ${index + 1}`} onClick={() => onUpdate(index, "retired_at", null)}><ArchiveRestore data-icon="inline-start" aria-hidden />Restore</Button>
+                      : <Button type="button" variant="ghost" size="sm" className="max-sm:min-h-11" aria-label={`Retire question ${index + 1}`} onClick={() => onUpdate(index, "retired_at", new Date().toISOString())}><Archive data-icon="inline-start" aria-hidden />Retire</Button>)
+                      : <IconButton className="max-sm:min-h-11 max-sm:min-w-11" variant="ghost" label={`Remove question ${index + 1}`} onClick={() => onRemove(index)}><X aria-hidden /></IconButton>}
+                  </div>
                 </CardHeader>
                 <CardContent className="space-y-4 px-5">
-                {locked ? <div className="space-y-2">
+                {retired ? <div className="space-y-2">
                   <p className="break-words font-medium">{question.question}</p>
-                  <p className="text-small text-muted-foreground">{question.is_required ? "Required" : "Optional"}{question.max_char_limit !== "" ? ` · Maximum ${question.max_char_limit} characters` : ""}</p>
-                  {choiceTypes.has(question.response) && <ul className="list-inside list-disc space-y-1 text-small">{question.response_options.map((option, optionIndex) => <li className="break-words" key={optionIndex}>{option}</li>)}</ul>}
+                  <FieldDescription>Hidden from applicants. It stays in review beside the answers it already has. Restore it to ask it again.</FieldDescription>
                 </div> : <>
+                {saved && <FieldDescription>{TYPE_LOCKED_REASON}</FieldDescription>}
                 <div className="flex items-center gap-2">
                   <FieldLabel htmlFor={`question_required_${index}`}>
                     Required
@@ -149,6 +176,7 @@ export function ApplicationQuestionsSection({
                     }
                   />
                 </div>
+                {saved && question.is_required && !saved.is_required && <FieldDescription>{NEWLY_REQUIRED_REASON}</FieldDescription>}
                 <Field data-invalid={labelError ? true : undefined}>
                   <FieldLabel htmlFor={`question_${index}`}>Question</FieldLabel>
                   <Input
@@ -172,8 +200,9 @@ export function ApplicationQuestionsSection({
                     <Input
                       id={`max_char_limit_${index}`}
                       type="number"
-                      min="1"
+                      min={saved && saved.max_char_limit !== "" ? saved.max_char_limit : 1}
                       step="1"
+                      disabled={saved?.max_char_limit === ""}
                       aria-invalid={!!answerError}
                       aria-describedby={answerError ? `answer_${index}_error` : undefined}
                       value={question.max_char_limit}
@@ -192,6 +221,7 @@ export function ApplicationQuestionsSection({
                         )
                       }
                     />
+                    {saved && <FieldDescription>{saved.max_char_limit === "" ? NO_NEW_LIMIT_REASON : RAISE_LIMIT_REASON}</FieldDescription>}
                     <FieldError id={`answer_${index}_error`}>{answerError}</FieldError>
                   </Field>
                 )}
@@ -218,6 +248,7 @@ export function ApplicationQuestionsSection({
                             aria-label={`Question ${index + 1}, option ${optionIndex + 1}`}
                             aria-invalid={!!answerError}
                             aria-describedby={answerError ? `answer_${index}_error` : undefined}
+                            disabled={optionIndex < fixedOptions}
                             onChange={(event) =>
                               onUpdateResponseOption(
                                 index,
@@ -233,6 +264,7 @@ export function ApplicationQuestionsSection({
                             size="icon"
                             className="max-sm:min-h-11 max-sm:min-w-11"
                             aria-label={`Remove option ${optionIndex + 1}`}
+                            disabled={optionIndex < fixedOptions}
                             onClick={() =>
                               onRemoveResponseOption(index, optionIndex)
                             }
@@ -242,6 +274,7 @@ export function ApplicationQuestionsSection({
                         </div>
                       ))}
                     </FieldGroup>
+                    {fixedOptions > 0 && <FieldDescription>{OPTIONS_LOCKED_REASON}</FieldDescription>}
                     <FieldError id={`answer_${index}_error`}>{answerError}</FieldError>
                     <Button
                       type="button"
@@ -256,7 +289,7 @@ export function ApplicationQuestionsSection({
                 )}
 
                 </>}
-                {question.response === ResponseType.file_upload && (
+                {!retired && question.response === ResponseType.file_upload && (
                   <FieldDescription>
                     Applicants upload one PDF, up to{" "}
                     {APPLICATION_FILE_MAX_BYTES / (1024 * 1024)} MB.
@@ -267,7 +300,7 @@ export function ApplicationQuestionsSection({
             );
           })}
 
-          {!locked && <Card className="bg-section py-5"><CardContent className="space-y-3 px-5"><p className="text-body-medium">Add a question</p>
+          <Card className="bg-section py-5"><CardContent className="space-y-3 px-5"><p className="text-body-medium">Add a question</p>
             <div className="grid gap-2 sm:grid-cols-2">
               {questionTypes.map(({ value, label, icon: Icon }) => (
                 <Button
@@ -282,7 +315,7 @@ export function ApplicationQuestionsSection({
                 </Button>
               ))}
             </div>
-          </CardContent></Card>}
+          </CardContent></Card>
         </FieldGroup>
       )}
     </FieldSet></CardContent></Card>

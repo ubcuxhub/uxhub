@@ -14,7 +14,7 @@ import { FLAGS } from "@/lib/flags";
 import { createClient } from "@/lib/supabase/server";
 import { createApplicationFileUrl } from "@/lib/supabase-helpers/application-files";
 import {
-  fetchApplicationQuestions,
+  fetchActiveApplicationQuestions,
   fetchApplicationResponses,
   fetchUserEventApplication,
 } from "@/lib/supabase-helpers/event-applications";
@@ -52,7 +52,7 @@ export default async function ApplyPage({ params }: ApplyPageProps) {
   if (!event.requires_application || isCanceledEvent(event) || hasEventEnded(event)) redirect(eventPath);
 
   const [questions, application] = await Promise.all([
-    fetchApplicationQuestions(supabase, event.id),
+    fetchActiveApplicationQuestions(supabase, event.id),
     fetchUserEventApplication(supabase, event.id, user.id),
   ]);
   if (application && application.status !== "draft" && application.status !== "submitted") {
