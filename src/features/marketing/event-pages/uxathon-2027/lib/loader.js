@@ -62,7 +62,7 @@ function setIndex(k){
   dashes.forEach((d,i)=>d.style.opacity=i<=k?1:.22);
   animElev(atFinal?topElev:Math.round(topElev*(k+1)/(total+1)),L.perImage*.9);
 }
-const timers=[],at=(s,fn)=>timers.push(setTimeout(fn,s*1000));
+let focusAnim=0;const timers=[],at=(s,fn)=>timers.push(setTimeout(fn,s*1000));
 box.animate([{opacity:0,transform:'scale(.96)'},{opacity:1,transform:'scale(1)'}],{duration:600,easing:EASE,fill:'forwards'});
 labels.style.opacity=1;
 function exit(){
@@ -76,7 +76,7 @@ function exit(){
   g.animate([{transform:'scale(1)'},{transform:'scale(4.2)'}],{duration:700,easing:'cubic-bezier(0.2,0,0.2,1)',fill:'forwards'});
   $('#lBg').animate([{opacity:1},{opacity:0}],{duration:450,delay:300,easing:'ease-in-out',fill:'forwards'});
   const fo=$('#lFocus');let t0=null;fo.style.backdropFilter=fo.style.webkitBackdropFilter='blur(30px)';
-  timers.push(setTimeout(()=>{(function f(t){if(t0===null)t0=t;const k=clamp((t-t0)/550),v=30*(1-(1-Math.pow(1-k,2.2)));fo.style.backdropFilter=fo.style.webkitBackdropFilter=`blur(${v.toFixed(2)}px)`;if(k<1)requestAnimationFrame(f)})(performance.now())},350));
+  timers.push(setTimeout(()=>{(function f(t){if(t0===null)t0=t;const k=clamp((t-t0)/550),v=30*(1-(1-Math.pow(1-k,2.2)));fo.style.backdropFilter=fo.style.webkitBackdropFilter=`blur(${v.toFixed(2)}px)`;if(k<1)focusAnim=requestAnimationFrame(f)})(performance.now())},350));
   timers.push(setTimeout(reveal,380));
 }
 function done(){document.documentElement.dataset.loader='done';$('#loader').remove();document.documentElement.style.overflow='';document.dispatchEvent(new CustomEvent('loader:done'))}
@@ -89,6 +89,7 @@ else{
   const exitAt=t-L.perImage+L.finalHold;at(exitAt,exit);at(exitAt+1.1,done);
 }
 
-// Unmounted (a navigation, or React's dev double effect): stop the timers and undo what it set on <html>.
-return ()=>{timers.forEach(clearTimeout);cancelAnimationFrame(elevAnim);const h=document.documentElement;h.style.overflow='';h.style.removeProperty('--xmask');h.style.removeProperty('--grain');delete h.dataset.loader};
+// Unmounted (a navigation, even mid-play, or React's dev double effect): stop the timers and frames
+// and undo what it set on <html>.
+return ()=>{timers.forEach(clearTimeout);cancelAnimationFrame(elevAnim);cancelAnimationFrame(focusAnim);const h=document.documentElement;h.style.overflow='';h.style.removeProperty('--xmask');h.style.removeProperty('--grain');delete h.dataset.loader};
 }

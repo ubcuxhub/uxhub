@@ -36,13 +36,10 @@ export const LOADER_HTML = `<div id="loader" role="status" aria-label="Loading">
   </div>
 </div>`;
 
-/** Once a browser session (sessionStorage): later full loads drop the markup before it paints. */
-export const LOADER_SEEN_KEY = "uxathon-2027:loader";
-
 /**
- * Runs as the HTML is parsed, right after the loader's markup and before anything paints, from inside
- * the page's root (its parent). It paints the hero entrance's start state on the root (their layout
- * put `entering` on <html>; on the root it can't outlive the page), and removes the loader if this
- * session has already seen it. sessionStorage that throws counts as seen.
+ * Runs as the HTML is parsed on a full load, right after the loader's markup and before anything
+ * paints, from inside the page's root (its parent). It paints the hero entrance's start state on the
+ * root (their layout put `entering` on <html>; on the root it can't outlive the page). A client
+ * navigation never runs it: `components/Loader.tsx` adds the class from a layout effect there.
  */
-export const PRE_PAINT_SCRIPT = `(function(){var s=document.currentScript,r=s&&s.parentElement;if(!r)return;if(!matchMedia("(prefers-reduced-motion: reduce)").matches)r.classList.add("entering");var k=${JSON.stringify(LOADER_SEEN_KEY)},seen=true;try{seen=!!sessionStorage.getItem(k);if(!seen)sessionStorage.setItem(k,"1")}catch(e){}if(seen){var l=document.getElementById("loader");if(l)l.remove()}})()`;
+export const PRE_PAINT_SCRIPT = `(function(){var s=document.currentScript,r=s&&s.parentElement;if(r&&!matchMedia("(prefers-reduced-motion: reduce)").matches)r.classList.add("entering")})()`;

@@ -99,7 +99,7 @@ const STATES: Record<string, { eventState: EventState; action: PublicEventAction
  * `/dev/event-pages/uxathon-2027`: the UXathon 2027 page (`src/features/marketing/event-pages/
  * uxathon-2027`) on fixture props, through the same module the registry loads. `?state=open|draft|
  * submitted|closed|preview` switches the state and the button. It takes the whole window, as on
- * `/events/uxathon-2027` (`preview.css`); the loader plays once per browser session.
+ * `/events/uxathon-2027` (`preview.css`); the loader plays on every visit.
  */
 export default async function UxathonPagePreview({
   searchParams,
