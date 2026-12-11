@@ -5,6 +5,8 @@ import type {
   TablesUpdate,
 } from "@/lib/supabase/database.types";
 
+export type AuditEventRow = Tables<"audit_events">;
+
 // PostgREST computed fields are returned only when explicitly selected.
 export type EventRow = Omit<Tables<"events">, "event_has_ended">;
 export type EventInsert = TablesInsert<"events">;

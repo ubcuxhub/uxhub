@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UserInfoRow } from "@/lib/supabase/models";
 import { defaultFormState } from "./components/event-form/event-form-schema";
-import { ActiveProfileNotFoundError } from "@/lib/supabase-helpers/admin-user-profile";
 
 vi.mock("server-only", () => ({}));
 
@@ -95,6 +94,8 @@ beforeEach(() => {
 describe("saveManagerUserDetailsAction: the column allowlist", () => {
   beforeEach(() => {
     saveAdminProfile.mockResolvedValue({ id: "user-1" });
+    serverRpc.mockResolvedValue({ data: null, error: null });
+    fetchActiveProfile.mockResolvedValue({ id: "user-1" });
   });
 
   it.each([
@@ -113,7 +114,7 @@ describe("saveManagerUserDetailsAction: the column allowlist", () => {
     // This write goes through the service role, which bypasses RLS. The
     // allowlist is the only thing between a manager and a privilege
     // escalation, so nothing may reach the helper.
-    expect(saveAdminProfile).not.toHaveBeenCalled();
+    expect(serverRpc).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -127,15 +128,16 @@ describe("saveManagerUserDetailsAction: the column allowlist", () => {
   ])("writes the allowlisted column %s", async (field) => {
     await expect(saveManagerUserDetailsAction("user-1", { [field]: "value" })).resolves.toEqual({ ok: true, user: { id: "user-1" } });
 
-    expect(saveAdminProfile).toHaveBeenCalledWith(expect.anything(), "user-1", {
-      [field]: "value",
+    expect(serverRpc).toHaveBeenCalledWith("admin_update_user_info", {
+      p_user_id: "user-1",
+      p_patch: { [field]: "value" },
     });
     expect(revalidatePath).toHaveBeenCalledWith("/admin/users", "layout");
   });
 
   it("refuses an email another account already uses", async () => {
     fetchActiveProfile.mockResolvedValue({ auth_user_id: null, email: "typo@exmaple.com" });
-    saveAdminProfile.mockRejectedValue({ code: "23505", message: 'duplicate key value violates unique constraint "user_info_old_email_key"' });
+    serverRpc.mockResolvedValue({ data: null, error: { code: "23505", message: 'duplicate key value violates unique constraint "user_info_old_email_key"' } });
 
     await expect(saveManagerUserDetailsAction("user-1", { email: "taken@example.com" })).resolves.toEqual({ ok: false, error: "Another account already uses this email." });
     expect(revalidatePath).not.toHaveBeenCalled();
@@ -144,23 +146,26 @@ describe("saveManagerUserDetailsAction: the column allowlist", () => {
   it.each([["  604 555 0100 ", "604 555 0100"], ["  ", null], [null, null]])("stores the phone %j as %j", async (phone, stored) => {
     await saveManagerUserDetailsAction("user-1", { phone });
 
-    expect(saveAdminProfile).toHaveBeenCalledWith(expect.anything(), "user-1", { phone: stored });
+    expect(serverRpc).toHaveBeenCalledWith("admin_update_user_info", {
+      p_user_id: "user-1",
+      p_patch: { phone: stored },
+    });
   });
 
   it("refuses an overlong phone number", async () => {
     await expect(saveManagerUserDetailsAction("user-1", { phone: "1".repeat(41) })).resolves.toEqual({ ok: false, error: "Enter a valid phone number." });
-    expect(saveAdminProfile).not.toHaveBeenCalled();
+    expect(serverRpc).not.toHaveBeenCalled();
   });
 
   it("refuses a save for a user whose account was deleted", async () => {
-    saveAdminProfile.mockRejectedValue(new ActiveProfileNotFoundError());
+    serverRpc.mockResolvedValue({ data: null, error: { code: "P0002", message: "No active profile with that id" } });
 
     await expect(saveManagerUserDetailsAction("user-1", { major: "Art" })).resolves.toEqual({ ok: false, error: "This user no longer exists. Reload the user directory." });
   });
 
   it("lets a database fault through as itself", async () => {
     const fault = { code: "57014", message: "canceling statement due to statement timeout" };
-    saveAdminProfile.mockRejectedValue(fault);
+    serverRpc.mockResolvedValue({ data: null, error: fault });
 
     await expect(saveManagerUserDetailsAction("user-1", { major: "Art" })).rejects.toBe(fault);
   });
@@ -168,8 +173,11 @@ describe("saveManagerUserDetailsAction: the column allowlist", () => {
   it("maps the form's order_date onto the deprecated column", async () => {
     await saveManagerUserDetailsAction("user-1", { order_date: "2026-01-05" });
 
-    expect(saveAdminProfile).toHaveBeenCalledWith(expect.anything(), "user-1", {
+    expect(serverRpc).toHaveBeenCalledWith("admin_update_user_info", {
+      p_user_id: "user-1",
+      p_patch: {
       order_date_deprecated: "2026-01-05",
+      },
     });
   });
 
@@ -178,17 +186,23 @@ describe("saveManagerUserDetailsAction: the column allowlist", () => {
       ok: false,
       error: "First name is required.",
     });
-    expect(saveAdminProfile).not.toHaveBeenCalled();
+    expect(serverRpc).not.toHaveBeenCalled();
   });
 
   it.each(["   ", null])("clears the last name of a member with one name (%j)", async (lastName) => {
     await saveManagerUserDetailsAction("user-1", { last_name: lastName });
-    expect(saveAdminProfile).toHaveBeenCalledWith(expect.anything(), "user-1", { last_name: "" });
+    expect(serverRpc).toHaveBeenCalledWith("admin_update_user_info", {
+      p_user_id: "user-1",
+      p_patch: { last_name: "" },
+    });
   });
 
   it("trims a last name", async () => {
     await saveManagerUserDetailsAction("user-1", { last_name: "  Lovelace " });
-    expect(saveAdminProfile).toHaveBeenCalledWith(expect.anything(), "user-1", { last_name: "Lovelace" });
+    expect(serverRpc).toHaveBeenCalledWith("admin_update_user_info", {
+      p_user_id: "user-1",
+      p_patch: { last_name: "Lovelace" },
+    });
   });
 
   it("rejects a name that is not a string", async () => {
@@ -198,7 +212,7 @@ describe("saveManagerUserDetailsAction: the column allowlist", () => {
     await expect(
       saveManagerUserDetailsAction("user-1", { last_name: 7 }),
     ).resolves.toEqual({ ok: false, error: "Invalid user field value." });
-    expect(saveAdminProfile).not.toHaveBeenCalled();
+    expect(serverRpc).not.toHaveBeenCalled();
   });
 
   it.each(["6", "0", "first", ""])(
@@ -207,21 +221,24 @@ describe("saveManagerUserDetailsAction: the column allowlist", () => {
       await expect(
         saveManagerUserDetailsAction("user-1", { year }),
       ).resolves.toEqual({ ok: false, error: "Invalid university year." });
-      expect(saveAdminProfile).not.toHaveBeenCalled();
+      expect(serverRpc).not.toHaveBeenCalled();
     },
   );
 
   it.each(["1", "2", "3", "4", "5+", null])("accepts the year %s", async (year) => {
     await saveManagerUserDetailsAction("user-1", { year });
 
-    expect(saveAdminProfile).toHaveBeenCalledWith(expect.anything(), "user-1", { year });
+    expect(serverRpc).toHaveBeenCalledWith("admin_update_user_info", {
+      p_user_id: "user-1",
+      p_patch: { year },
+    });
   });
 
   it("requires a user id", async () => {
     await expect(saveManagerUserDetailsAction("", { major: "Art" })).rejects.toThrow(
       "A user id is required.",
     );
-    expect(saveAdminProfile).not.toHaveBeenCalled();
+    expect(serverRpc).not.toHaveBeenCalled();
   });
 });
 
@@ -282,6 +299,7 @@ describe("updateUserRoleAction: the role check", () => {
 
   it("fails when the function returns no role", async () => {
     serverRpc.mockResolvedValue({ data: null, error: null });
+    fetchActiveProfile.mockResolvedValue({ id: "user-1" });
 
     await expect(updateUserRoleAction("user-1", "admin")).rejects.toThrow(
       "The role update returned no role.",
@@ -1007,11 +1025,14 @@ describe("updateMembershipTypeAction", () => {
 
 describe("saveManagerUserDetailsAction", () => {
   it("validates and saves all profile fields in one update", async () => {
-    saveAdminProfile.mockResolvedValue({ id: "user-1", first_name: "Jamie" });
+    fetchActiveProfile.mockResolvedValue({ id: "user-1", first_name: "Jamie" });
     const saved = await saveManagerUserDetailsAction("user-1", { first_name: " Jamie ", newsletter: false, birth_date: "2000-02-29", interests: [" Design ", "design"], order_date: "2026-01-01" });
     expect(guards.requireManager).toHaveBeenCalledOnce();
-    expect(saveAdminProfile).toHaveBeenCalledOnce();
-    expect(saveAdminProfile).toHaveBeenCalledWith(expect.anything(), "user-1", { first_name: "Jamie", newsletter: false, birth_date: "2000-02-29", interests: ["Design"], order_date_deprecated: "2026-01-01" });
+    expect(serverRpc).toHaveBeenCalledOnce();
+    expect(serverRpc).toHaveBeenCalledWith("admin_update_user_info", {
+      p_user_id: "user-1",
+      p_patch: { first_name: "Jamie", newsletter: false, birth_date: "2000-02-29", interests: ["Design"], order_date_deprecated: "2026-01-01" },
+    });
     expect(saved).toEqual({ ok: true, user: { id: "user-1", first_name: "Jamie" } });
   });
 
@@ -1025,13 +1046,13 @@ describe("saveManagerUserDetailsAction", () => {
     { first_name: "Jamie", year: "6" },
   ])("rejects the entire patch before writing if any field is invalid: %j", async (patch) => {
     await expect(saveManagerUserDetailsAction("user-1", patch)).resolves.toMatchObject({ ok: false });
-    expect(saveAdminProfile).not.toHaveBeenCalled();
+    expect(serverRpc).not.toHaveBeenCalled();
   });
 
   it.each(["ubcStudent", "faculty", null])("rejects school changes for %s accounts before saving any fields", async (user_type) => {
     fetchActiveProfile.mockResolvedValue({ user_type, membership_type_id: "ubc-tier", school_institution: null });
     await expect(saveManagerUserDetailsAction("user-1", { first_name: "Jamie", school_institution: "Another school" })).resolves.toEqual({ ok: false, error: "School can only be changed for Non-UBC members." });
-    expect(saveAdminProfile).not.toHaveBeenCalled();
+    expect(serverRpc).not.toHaveBeenCalled();
   });
 
   it.each([[" Emily Carr ", "Emily Carr"], ["", null], [null, null]])("saves a Non-UBC institution with value %j", async (value, expected) => {
@@ -1040,7 +1061,10 @@ describe("saveManagerUserDetailsAction", () => {
     saveAdminProfile.mockResolvedValue({ id: "user-1", school_institution: expected });
     await saveManagerUserDetailsAction("user-1", { school_institution: value });
     expect(fetchActiveProfile).toHaveBeenCalledWith(expect.anything(), "user-1");
-    expect(saveAdminProfile).toHaveBeenCalledWith(expect.anything(), "user-1", { school_institution: expected });
+    expect(serverRpc).toHaveBeenCalledWith("admin_update_user_info", {
+      p_user_id: "user-1",
+      p_patch: { school_institution: expected },
+    });
   });
 
   it("allows a school change alongside a switch to Non-UBC membership", async () => {
@@ -1048,27 +1072,36 @@ describe("saveManagerUserDetailsAction", () => {
     fetchMembershipTypeById.mockResolvedValue({ name: "nonUbc" });
     await saveManagerUserDetailsAction("user-1", { school_institution: "SFU", membership_type_id: "non-ubc" });
     expect(fetchMembershipTypeById).toHaveBeenCalledWith(expect.anything(), "non-ubc");
-    expect(saveAdminProfile).toHaveBeenCalledWith(expect.anything(), "user-1", { school_institution: "SFU", membership_type_id: "non-ubc" });
+    expect(serverRpc).toHaveBeenCalledWith("admin_update_user_info", {
+      p_user_id: "user-1",
+      p_patch: { school_institution: "SFU", membership_type_id: "non-ubc" },
+    });
   });
 
   it.each([null, "ubc-tier"])("rejects changed schools when the resulting membership is %s", async (membership_type_id) => {
     fetchActiveProfile.mockResolvedValue({ user_type: "nonUbc", membership_type_id: "non-ubc", school_institution: "Old school" });
     fetchMembershipTypeById.mockResolvedValue({ name: "explorer" });
     await expect(saveManagerUserDetailsAction("user-1", { membership_type_id, school_institution: "SFU" })).resolves.toEqual({ ok: false, error: "School can only be changed for Non-UBC members." });
-    expect(saveAdminProfile).not.toHaveBeenCalled();
+    expect(serverRpc).not.toHaveBeenCalled();
   });
 
   it("omits an unchanged school before checking membership permissions", async () => {
     fetchActiveProfile.mockResolvedValue({ membership_type_id: "ubc-tier", school_institution: null });
     await saveManagerUserDetailsAction("user-1", { first_name: "Jamie", school_institution: "" });
     expect(fetchMembershipTypeById).not.toHaveBeenCalled();
-    expect(saveAdminProfile).toHaveBeenCalledWith(expect.anything(), "user-1", { first_name: "Jamie" });
+    expect(serverRpc).toHaveBeenCalledWith("admin_update_user_info", {
+      p_user_id: "user-1",
+      p_patch: { first_name: "Jamie" },
+    });
   });
 
   it("normalizes a corrected email on a profile nobody signs in to yet", async () => {
     fetchActiveProfile.mockResolvedValue({ auth_user_id: null, email: "typo@exmaple.com" });
     await saveManagerUserDetailsAction("user-1", { email: "  Member@Example.com " });
-    expect(saveAdminProfile).toHaveBeenCalledWith(expect.anything(), "user-1", { email: "member@example.com" });
+    expect(serverRpc).toHaveBeenCalledWith("admin_update_user_info", {
+      p_user_id: "user-1",
+      p_patch: { email: "member@example.com" },
+    });
   });
 
   it.each([
@@ -1078,19 +1111,22 @@ describe("saveManagerUserDetailsAction", () => {
   ])("refuses an email change on %j to %j", async (profile, email, message) => {
     fetchActiveProfile.mockResolvedValue(profile);
     await expect(saveManagerUserDetailsAction("user-1", { first_name: "Jamie", email })).resolves.toEqual({ ok: false, error: expect.stringMatching(message) });
-    expect(saveAdminProfile).not.toHaveBeenCalled();
+    expect(serverRpc).not.toHaveBeenCalled();
   });
 
   it("ignores an unchanged sign-in email", async () => {
     fetchActiveProfile.mockResolvedValue({ auth_user_id: "auth-1", email: "member@example.com" });
     await saveManagerUserDetailsAction("user-1", { first_name: "Jamie", email: "Member@example.com" });
-    expect(saveAdminProfile).toHaveBeenCalledWith(expect.anything(), "user-1", { first_name: "Jamie" });
+    expect(serverRpc).toHaveBeenCalledWith("admin_update_user_info", {
+      p_user_id: "user-1",
+      p_patch: { first_name: "Jamie" },
+    });
   });
 
   it("requires manager access before any write", async () => {
     guards.requireManager.mockRejectedValueOnce(new Error("Forbidden"));
     await expect(saveManagerUserDetailsAction("user-1", { first_name: "Jamie" })).rejects.toThrow("Forbidden");
-    expect(saveAdminProfile).not.toHaveBeenCalled();
+    expect(serverRpc).not.toHaveBeenCalled();
   });
 });
 
