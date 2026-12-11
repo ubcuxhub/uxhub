@@ -85,6 +85,24 @@ describe("loadCurrentUser", () => {
     expect(JSON.stringify(logMocks.error.mock.calls)).not.toContain("row data");
   });
 
+  it("retries a read that fails once, without repairing", async () => {
+    fetchUserInfoByAuthId
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(profile);
+
+    await expect(loadCurrentUser()).resolves.toEqual({
+      status: "authenticated",
+      user: profile,
+    });
+    expect(fetchUserInfoByAuthId).toHaveBeenCalledTimes(2);
+    expect(ensureUserInfo).not.toHaveBeenCalled();
+    expect(logMocks.warn).toHaveBeenCalledWith("auth.profile_read_retried", {
+      errorType: "TypeError",
+      authUserId: "auth-user-1",
+    });
+    expect(logMocks.error).not.toHaveBeenCalled();
+  });
+
   it("repairs a missing profile and returns the new row", async () => {
     fetchUserInfoByAuthId
       .mockResolvedValueOnce(null)
@@ -139,6 +157,7 @@ describe("loadCurrentUser", () => {
   it("reports a failed re-read after the repair", async () => {
     fetchUserInfoByAuthId
       .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error("down"))
       .mockRejectedValueOnce(new Error("down"));
 
     await expect(loadCurrentUser()).resolves.toEqual({

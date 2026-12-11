@@ -31,15 +31,9 @@ import {
 } from "../resend-email-cooldown";
 import { AuthMessage } from "./AuthMessage";
 
-const COPY: Record<ExpiredLinkType, { lead: string; destination: string }> = {
-  verify: {
-    lead: "Verification links only work for a short time.",
-    destination: "/auth/verify-email",
-  },
-  reset: {
-    lead: "Reset links only work for a short time.",
-    destination: "/auth/check-email",
-  },
+const DESTINATION: Record<ExpiredLinkType, string> = {
+  verify: "/auth/verify-email",
+  reset: "/auth/check-email",
 };
 
 /**
@@ -68,7 +62,7 @@ export function LinkExpiredMessage({
 
   const knownEmail = pendingEmail;
   const email = (knownEmail || typedEmail).trim().toLowerCase();
-  const { lead, destination } = COPY[type];
+  const destination = DESTINATION[type];
 
   const send = async () => {
     setError(null);
@@ -127,6 +121,68 @@ export function LinkExpiredMessage({
     void run(send);
   };
 
+  const emailField = knownEmail ? null : (
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel htmlFor="email">Email</FieldLabel>
+      <Input
+        id="email"
+        type="email"
+        autoComplete="email"
+        placeholder="name@example.com"
+        aria-invalid={error ? true : undefined}
+        value={typedEmail}
+        onChange={(event) => setTypedEmail(event.target.value)}
+      />
+      {error ? <FieldError>{error}</FieldError> : null}
+    </Field>
+  );
+  const knownEmailError = knownEmail && error ? <FieldError>{error}</FieldError> : null;
+
+  // A confirmation link that "expired" has usually been used already, which
+  // confirmed the email, so a new link would do nothing: signing in comes
+  // first. Supabase reports a used link and an expired one the same way.
+  if (type === "verify") {
+    const loginHref =
+      nextPath === "/portal"
+        ? "/auth/login"
+        : `/auth/login?next=${encodeURIComponent(nextPath)}`;
+
+    return (
+      <AuthMessage
+        title="This link no longer works"
+        illustration={<Hubbo emotion="thinking" size="hero" className="h-50" />}
+        description={
+          knownEmail ? (
+            <>
+              If you&rsquo;ve already confirmed your email, sign in. If not, we
+              can send a new link to{" "}
+              <strong className="font-medium text-foreground">{knownEmail}</strong>
+              .
+            </>
+          ) : (
+            <>
+              If you&rsquo;ve already confirmed your email, sign in. If not,
+              enter your email and we&rsquo;ll send a new link.
+            </>
+          )
+        }
+      >
+        <div className="flex w-full flex-col gap-3">
+          <Button asChild className="w-full">
+            <Link href={loginHref}>Sign in</Link>
+          </Button>
+          <form onSubmit={handleSend} noValidate className="flex w-full flex-col gap-3">
+            {emailField}
+            {knownEmailError}
+            <Button type="submit" variant="outline" className="w-full" loading={isSending}>
+              Send new link
+            </Button>
+          </form>
+        </div>
+      </AuthMessage>
+    );
+  }
+
   return (
     <AuthMessage
       title="This link has expired"
@@ -134,33 +190,21 @@ export function LinkExpiredMessage({
       description={
         knownEmail ? (
           <>
-            {lead} Send a new one to{" "}
+            Reset links only work for a short time. Send a new one to{" "}
             <strong className="font-medium text-foreground">{knownEmail}</strong>
             .
           </>
         ) : (
-          <>{lead} Enter your email and we&rsquo;ll send a new one.</>
+          <>
+            Reset links only work for a short time. Enter your email and
+            we&rsquo;ll send a new one.
+          </>
         )
       }
     >
       <form onSubmit={handleSend} noValidate className="flex w-full flex-col gap-3">
-        {knownEmail ? null : (
-          <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor="email">Email</FieldLabel>
-            <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              placeholder="name@example.com"
-              aria-invalid={error ? true : undefined}
-              value={typedEmail}
-              onChange={(event) => setTypedEmail(event.target.value)}
-            />
-            {error ? <FieldError>{error}</FieldError> : null}
-          </Field>
-        )}
-
-        {knownEmail && error ? <FieldError>{error}</FieldError> : null}
+        {emailField}
+        {knownEmailError}
 
         <Button asChild variant="outline" className="w-full">
           <Link href="/auth/login">Back to sign in</Link>

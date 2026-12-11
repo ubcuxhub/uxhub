@@ -3,7 +3,12 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { AUTH_EMAIL_TEMPLATES, GENERATED_BANNER } from "./auth-templates.ts";
+import {
+  AUTH_EMAIL_TEMPLATES,
+  GENERATED_BANNER,
+  renderConfirmationEmail,
+  renderRecoveryEmail,
+} from "./auth-templates.ts";
 
 const templateDir = join(process.cwd(), "supabase", "templates");
 
@@ -20,13 +25,17 @@ describe("auth email templates", () => {
     }
   );
 
-  it("links through ConfirmationURL so sign-up reaches /auth/callback", () => {
+  it("links to the form's callback with a token hash, never a PKCE code", () => {
+    // ConfirmationURL ends in a code exchange that fails in any browser but
+    // the one that asked for the email (a mail app's built-in browser).
+    expect(renderConfirmationEmail()).toContain(
+      'href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email"',
+    );
+    expect(renderRecoveryEmail()).toContain(
+      'href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery"',
+    );
     for (const render of Object.values(AUTH_EMAIL_TEMPLATES)) {
-      const html = render();
-
-      expect(html).toContain("{{ .ConfirmationURL }}");
-      // A token-hash link would bypass the callback that creates user_info.
-      expect(html).not.toContain("{{ .TokenHash }}");
+      expect(render()).not.toContain("{{ .ConfirmationURL }}");
     }
   });
 });
