@@ -2672,6 +2672,7 @@ $$;
 \ir application-emails.sql
 \ir membership-history.sql
 \ir event-reminders.sql
+\ir audit-events.sql
 
 do $$ begin
   if has_table_privilege('authenticated','public.check_in_activity','insert')
