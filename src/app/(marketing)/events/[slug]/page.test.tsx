@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks=vi.hoisted(()=>({current:vi.fn(),fetch:vi.fn(),noStore:vi.fn(),participant:vi.fn(),seats:vi.fn(),states:vi.fn(),people:vi.fn(),flags:{studentEvents:false}}));
+const mocks=vi.hoisted(()=>({current:vi.fn(),fetch:vi.fn(),noStore:vi.fn(),participant:vi.fn(),seats:vi.fn(),states:vi.fn(),people:vi.fn(),custom:vi.fn(),flags:{studentEvents:false}}));
 vi.mock("next/cache",()=>({unstable_noStore:mocks.noStore}));
 vi.mock("next/navigation",()=>({notFound:()=>{throw new Error("404")},redirect:(url:string)=>{throw new Error(`redirect:${url}`)}}));
 vi.mock("@/lib/flags",()=>({FLAGS:mocks.flags}));
@@ -13,11 +13,20 @@ vi.mock("@/lib/supabase-helpers/events",()=>({fetchEventBySlug:mocks.fetch,fetch
 vi.mock("@/lib/supabase-helpers/event-tickets",()=>({fetchEventSeatCounts:mocks.seats}));
 vi.mock("@/lib/supabase-helpers/event-people",()=>({fetchEventPeopleSections:mocks.people,fetchEventSponsors:async()=>[]}));
 vi.mock("@/features/events/lib/event-states",async(importOriginal)=>({...await importOriginal<object>(),loadEventStates:mocks.states}));
-import Page, { dynamic } from "./page";
+vi.mock("@/features/marketing/event-pages/registry",()=>({customEventPage:mocks.custom}));
+import RoutePage, { dynamic, generateMetadata } from "./page";
+import { DefaultEventPage } from "@/features/marketing/event-pages/DefaultEventPage";
+import type { EventMarketingPageProps } from "@/features/marketing/event-pages/types";
+type PageProps=Parameters<typeof RoutePage>[0];
+/** The route's tree with the standard body rendered one level, so the tests below see its elements. */
+async function Page(pageProps:PageProps):Promise<ReactElement>{
+ const tree=await RoutePage(pageProps) as ReactElement<EventMarketingPageProps>;
+ return tree.type===DefaultEventPage?DefaultEventPage(tree.props):tree;
+}
 import { EventRegistrationAction } from "@/features/events/components/EventRegistrationAction";
 const props={params:Promise.resolve({slug:"saved-draft"}),searchParams:Promise.resolve({preview:"draft"})};
 const row={id:"event-1",slug:"saved-draft",name:"Saved draft",status:"draft",publish_at:null,configured_marketing_mode:"hosted",working_document:null,description:"Saved description",max_capacity:null,regular_price:null};
-beforeEach(()=>{vi.clearAllMocks();mocks.flags.studentEvents=false;mocks.fetch.mockResolvedValue(row);mocks.participant.mockResolvedValue({location:null,agenda:[]});mocks.seats.mockResolvedValue(new Map());mocks.people.mockResolvedValue([]);mocks.current.mockResolvedValue({status:"unauthenticated"})});
+beforeEach(()=>{vi.clearAllMocks();mocks.flags.studentEvents=false;mocks.fetch.mockResolvedValue(row);mocks.participant.mockResolvedValue({location:null,agenda:[]});mocks.seats.mockResolvedValue(new Map());mocks.people.mockResolvedValue([]);mocks.current.mockResolvedValue({status:"unauthenticated"});mocks.custom.mockResolvedValue(null)});
 it.each(["basic",null])("returns 404 before reading draft content for %s",async role=>{
  mocks.current.mockResolvedValue(role?{status:"authenticated",user:{role_access:role}}:{status:"unauthenticated"});
  await expect(Page(props)).rejects.toThrow("404");expect(mocks.fetch).not.toHaveBeenCalled();expect(mocks.noStore).toHaveBeenCalled();
@@ -218,5 +227,95 @@ describe("layout", () => {
   const tree=JSON.stringify(await Page(props));
   expect(tree).toContain("Draft preview: only admins and managers can see this.");
   expect(tree).toContain("Registration unavailable in draft preview");
+ });
+});
+
+describe("hand-built pages", () => {
+ const publicProps={...props,searchParams:Promise.resolve({})};
+ const live={...row,status:"active",max_capacity:25,starts_at:"2099-12-11T21:00:00Z",ends_at:"2099-12-12T00:00:00Z",registration_closes_at:"2099-12-06T20:00:00Z"};
+ const participant={location:null,agenda:[]};
+ function CustomPage(){return null}
+ beforeEach(()=>{mocks.flags.studentEvents=true;mocks.custom.mockResolvedValue({default:CustomPage})});
+ const body=async(pageProps:PageProps)=>await RoutePage(pageProps) as ReactElement<EventMarketingPageProps>;
+
+ it("renders the page registered for the event's slug, with everything the standard page uses", async () => {
+  mocks.fetch.mockResolvedValue(live);mocks.seats.mockResolvedValue(new Map([["event-1",{tickets:5,heldOffers:0,seatsLeft:20}]]));
+  const tree=await body(publicProps);
+  expect(mocks.custom).toHaveBeenCalledWith("saved-draft");
+  expect(tree.type).toBe(CustomPage);
+  expect(tree.props).toEqual({
+   event:live,
+   eventState:expect.objectContaining({kind:"reg-open"}),
+   action:{kind:"checkout",label:"Register Now",href:"/portal/events/saved-draft/checkout"},
+   spotsLeft:20,
+   peopleSections:[],
+   sponsors:[],
+   participant,
+   preview:false,
+  });
+ });
+ it("renders the standard page for an event without one", async () => {
+  mocks.fetch.mockResolvedValue(live);mocks.custom.mockResolvedValue(null);
+  expect((await body(publicProps)).type).toBe(DefaultEventPage);
+ });
+ it("gives the hand-built page the viewer's button, not a visitor's", async () => {
+  mocks.fetch.mockResolvedValue(live);
+  mocks.current.mockResolvedValue({status:"authenticated",user:{id:"user-1",role_access:"basic"}});
+  mocks.states.mockResolvedValue({"event-1":{kind:"reg-going",ticketId:"ticket-1"}});
+  const tree=await body(publicProps);
+  expect(tree.props.action).toEqual({kind:"link",label:"View Your Ticket",href:"/portal/events/saved-draft"});
+  expect(tree.props.eventState.kind).toBe("reg-open");
+ });
+ it("returns 404 for a published event whose marketing page is off, even with a page registered", async () => {
+  mocks.fetch.mockResolvedValue({...live,configured_marketing_mode:"disabled"});
+  await expect(RoutePage(publicProps)).rejects.toThrow("404");
+ });
+ it("redirects a published external event, even with a page registered", async () => {
+  mocks.fetch.mockResolvedValue({...live,configured_marketing_mode:"external",configured_marketing_url:"https://example.com/e"});
+  await expect(RoutePage(publicProps)).rejects.toThrow("redirect:https://example.com/e");
+ });
+ it.each(["disabled","external"])("returns 404 for a %s draft preview, even with a page registered", async mode => {
+  mocks.current.mockResolvedValue({status:"authenticated",user:{role_access:"admin"}});mocks.fetch.mockResolvedValue({...row,configured_marketing_mode:mode});
+  await expect(RoutePage(props)).rejects.toThrow("404");
+ });
+ it("still redirects public browsing while the feature is off", async () => {
+  mocks.flags.studentEvents=false;
+  await expect(RoutePage(publicProps)).rejects.toThrow("redirect:/#events");
+  expect(mocks.custom).not.toHaveBeenCalled();
+ });
+ it("hands a draft preview's hand-built page a disabled button", async () => {
+  mocks.current.mockResolvedValue({status:"authenticated",user:{role_access:"manager"}});
+  const tree=await body(props);
+  expect(tree.type).toBe(CustomPage);
+  expect(tree.props).toMatchObject({preview:true,action:{kind:"disabled",label:"Registration unavailable in draft preview"}});
+  expect(mocks.states).not.toHaveBeenCalled();
+ });
+
+ describe("metadata", () => {
+  const custom={title:"UXathon 2027"};
+  it("uses the hand-built page's metadata for a published event", async () => {
+   mocks.fetch.mockResolvedValue(live);
+   const metadata=vi.fn(()=>custom);
+   mocks.custom.mockResolvedValue({default:CustomPage,metadata});
+   expect(await generateMetadata(publicProps)).toBe(custom);
+   expect(metadata).toHaveBeenCalledWith(live);
+  });
+  it("keeps the standard metadata when the page exports none", async () => {
+   mocks.fetch.mockResolvedValue(live);
+   expect(await generateMetadata(publicProps)).toMatchObject({title:"Saved draft · UBC UX Hub"});
+  });
+  it("names nothing in a draft preview", async () => {
+   const metadata=vi.fn(()=>custom);
+   mocks.custom.mockResolvedValue({default:CustomPage,metadata});
+   expect(await generateMetadata(props)).toEqual({title:"Draft preview · UBC UX Hub",robots:{index:false}});
+   expect(metadata).not.toHaveBeenCalled();
+  });
+  it("names nothing for an external event", async () => {
+   mocks.fetch.mockResolvedValue({...live,configured_marketing_mode:"external",configured_marketing_url:"https://example.com/e"});
+   const metadata=vi.fn(()=>custom);
+   mocks.custom.mockResolvedValue({default:CustomPage,metadata});
+   expect(await generateMetadata(publicProps)).toEqual({});
+   expect(metadata).not.toHaveBeenCalled();
+  });
  });
 });
