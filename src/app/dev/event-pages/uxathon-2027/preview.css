@@ -1,0 +1,17 @@
+/* /dev/event-pages/uxathon-2027 only. The page is built for the whole window (a fixed nav, sticky
+   scenes, vw type), so while it's here the docs shell's sidebar, phone header, padding, width cap and
+   "On this page" rail step aside. `:has()` matches only while the preview is on the page, so leaving
+   it puts the shell back even though Next keeps this stylesheet loaded. */
+body:has(.uxathon-2027-preview) aside,
+body:has(.uxathon-2027-preview) header {
+  display: none;
+}
+main:has(> div > .uxathon-2027-preview) {
+  padding: 0;
+}
+main > div:has(> .uxathon-2027-preview) {
+  max-width: none;
+}
+main:has(> div > .uxathon-2027-preview) ~ * {
+  display: none;
+}

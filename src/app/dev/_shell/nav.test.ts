@@ -69,7 +69,7 @@ describe("unlaunched pages", () => {
     return { shown: nav.showUnlaunchedPages, titles: nav.TOP_LINKS.map((link) => link.title) };
   }
 
-  it("drops Gallery and Templates in production, keeping the design-system docs", async () => {
+  it("drops Gallery, Templates and the UXathon page in production, keeping the design-system docs", async () => {
     expect(await topLinksOn("production")).toEqual({
       shown: false,
       titles: ["Components", "Foundations"],
@@ -80,7 +80,7 @@ describe("unlaunched pages", () => {
     for (const env of [undefined, "preview"]) {
       expect(await topLinksOn(env)).toEqual({
         shown: true,
-        titles: ["Components", "Foundations", "Gallery", "Templates"],
+        titles: ["Components", "Foundations", "Gallery", "Templates", "UXathon 2027 page"],
       });
     }
   });

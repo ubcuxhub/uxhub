@@ -22,7 +22,7 @@ export const INDEX_PATH = "/dev/components";
  * screens. They follow `FLAGS.studentEvents`: shown on local and preview
  * deploys, a 404 in production (`showUnlaunchedPages`).
  */
-const UNLAUNCHED_PAGES = new Set(["/dev/gallery", "/dev/templates"]);
+const UNLAUNCHED_PAGES = new Set(["/dev/gallery", "/dev/templates", "/dev/event-pages/uxathon-2027"]);
 
 /** Whether the gallery and templates are served on this deploy. */
 export const showUnlaunchedPages = FLAGS.studentEvents;
@@ -61,6 +61,12 @@ const ALL_TOP_LINKS: readonly NavEntry[] = [
     href: "/dev/templates",
     title: "Templates",
     keywords: ["events", "event detail", "event builder", "applications", "application review", "reviewer notes", "pages", "layouts"],
+  },
+  {
+    // A custom event page on fixture data, full window (it hides this shell).
+    href: "/dev/event-pages/uxathon-2027",
+    title: "UXathon 2027 page",
+    keywords: ["uxathon", "custom event page", "marketing", "event pages"],
   },
 ];
 

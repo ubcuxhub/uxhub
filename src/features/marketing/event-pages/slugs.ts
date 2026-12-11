@@ -5,7 +5,7 @@
  * bundling a page. `registry.ts` must give each slug here a loader, and
  * `registry.test.ts` fails until both lists agree.
  */
-export const CUSTOM_EVENT_PAGE_SLUGS = [] as const satisfies readonly string[];
+export const CUSTOM_EVENT_PAGE_SLUGS = ["uxathon-2027"] as const satisfies readonly string[];
 
 export type CustomEventPageSlug = (typeof CUSTOM_EVENT_PAGE_SLUGS)[number];
 

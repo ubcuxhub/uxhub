@@ -1,0 +1,434 @@
+/* UXathon 2027 (fredotter/UXathon-2027: web/app/globals.css, then loader/loader.css), ported into UX Hub.
+   Every rule is scoped to the page's root, `.uxathon-2027`: Next keeps this stylesheet loaded after a client
+   navigation, so nothing here may reach another page. Their `:root`, `html` and `body` rules sit on the root,
+   their pre-paint `html.entering` is `.uxathon-2027.entering`, and their keyframes are prefixed `uxa27-`
+   (keyframe names are global). The port's own rules are at the end. Import this file only from UxathonPage. */
+/* NOTE: write -webkit-backdrop-filter BEFORE backdrop-filter. Next's CSS minifier keeps only the last of the pair,
+   so the reverse order (as in the prototype) silently drops the unprefixed blur in Chrome. */
+/* VOICE calm, direct. One sentence per idea, sentence case only, every block ends in something to do.
+   SYSTEM paper page. Pictures live in rounded photo cards (16px). Content lives in solid paper cards (16px)
+   that can stack. One glass style. No pills anywhere: buttons are 12px rounded rectangles.
+   TYPE Geist; small grey sentence-case labels, never all caps. Base unit L = 24px. GRID 4 / 6 / 12. */
+.uxathon-2027{color-scheme:light;--L:24px;--bg:#f2f2ec;--paper:#fafaf6;--ink:#141712;--soft:#5b6157;--line:rgba(20,23,18,.12);--night:#0e140c;--gap:16px;--ml:20px;--mr:36px;--max:1152px;--in:8px;--r:16px;--rs:12px;--top:80px;--accent:#2f4a2a;--spring:cubic-bezier(.34,1.4,.5,1)}
+.uxathon-2027 *{box-sizing:border-box;min-width:0}
+.uxathon-2027{scroll-padding-top:96px}
+.uxathon-2027{margin:0;background:var(--bg);color:var(--ink);font:16px/var(--L) var(--font-geist),system-ui,-apple-system,Segoe UI,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.uxathon-2027 a{color:inherit}
+.uxathon-2027 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.uxathon-2027 :focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.uxathon-2027 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.uxathon-2027 .skip{position:fixed;left:16px;top:12px;z-index:60;background:#fff;color:#111;padding:12px 16px;border-radius:var(--rs);transform:translateY(-200%)}
+.uxathon-2027 .skip:focus{transform:none}
+.uxathon-2027 p,.uxathon-2027 h1,.uxathon-2027 h2,.uxathon-2027 h3,.uxathon-2027 ul{margin:0}
+.uxathon-2027 h1,.uxathon-2027 h2,.uxathon-2027 h3{font-weight:500;text-wrap:balance}
+.uxathon-2027 h2{font-size:40px;line-height:calc(2*var(--L));letter-spacing:-.03em;font-weight:400}
+.uxathon-2027 h3{font-size:20px;line-height:var(--L);letter-spacing:-.01em}
+.uxathon-2027 .g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:var(--gap);max-width:calc(var(--max) + var(--ml) + var(--mr));margin:0 auto;padding:0 var(--mr) 0 var(--ml)}
+.uxathon-2027 .all{grid-column:1/-1}
+.uxathon-2027 .sec{padding:calc(5*var(--L)) 0}
+.uxathon-2027 .chap{grid-column:1/-1;margin-bottom:12px;font-size:14px;color:var(--soft)}
+.uxathon-2027 .btn{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 18px;border-radius:var(--rs);background:rgba(50,93,196,.82);border:1px solid rgba(255,255,255,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 22px rgba(20,30,70,.24);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);color:#fafafa;font-weight:500;font-size:16px;line-height:1;text-decoration:none;white-space:nowrap;transition:transform .35s var(--spring),background .3s}
+.uxathon-2027 .btn:hover{background:rgba(50,93,196,.95)}
+.uxathon-2027 .btn:hover{transform:translateY(-2px)}.uxathon-2027 .btn:active{transform:scale(.96);transition-duration:.08s}
+.uxathon-2027 .btn i{font-style:normal;transition:transform .35s var(--spring)}.uxathon-2027 .btn:hover i{transform:translateX(4px)}
+.uxathon-2027 .tlink{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:500;text-decoration:none}
+.uxathon-2027 .tlink u{text-decoration:none;border-bottom:1px solid currentColor;padding-bottom:2px}
+.uxathon-2027 .tlink i{display:grid;place-items:center;width:18px;height:18px;border:1px solid currentColor;border-radius:50%;font-style:normal;font-size:11px;line-height:1;transition:transform .35s var(--spring)}
+.uxathon-2027 .tlink:hover i{transform:translateX(3px)}
+.uxathon-2027 .glass{background:rgba(16,20,14,.34);border:1px solid rgba(255,255,255,.2);border-radius:var(--rs);-webkit-backdrop-filter:blur(20px) saturate(1.2);backdrop-filter:blur(20px) saturate(1.2);color:#fff}
+.uxathon-2027 .card{position:relative;margin:0 var(--in);border-radius:var(--r);clip-path:inset(0 round var(--r));color:#fff;background:#2c3428}
+.uxathon-2027 .fill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+/* water ripple canvas (lib/water.ts): decorative, never takes a tap, invisible until a touch */
+.uxathon-2027 .ripple{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;opacity:0}
+.uxathon-2027 .hero-sky{position:absolute;inset:0;overflow:hidden;container-type:size;pointer-events:none}
+.uxathon-2027 .hero-sky-scene{
+ position:absolute;bottom:0;left:50%;width:max(100cqw,calc(100cqh * var(--sky-ratio)));aspect-ratio:var(--sky-ratio);transform:translateX(-50%);
+ mask-image:linear-gradient(90deg,transparent var(--edge-start),#000 var(--edge-end),#000 calc(100% - var(--edge-end)),transparent calc(100% - var(--edge-start))),linear-gradient(#000 var(--horizon-start),transparent var(--horizon-end));
+ mask-composite:intersect
+}
+.uxathon-2027 .hero-sky img,.uxathon-2027 .hero-cloud-pair{position:absolute;inset:0;width:100%;height:100%}
+.uxathon-2027 .hero-cloud-pair{isolation:isolate}
+.uxathon-2027 .hero-sky .clouds{mix-blend-mode:plus-lighter;transform:translateX(var(--cloud-shift,0%))}
+@media(prefers-reduced-motion:reduce){.uxathon-2027 .hero-sky{display:none}}
+.uxathon-2027 .card>.ph{position:absolute;inset:-10% 0;background-size:cover;background-position:center;will-change:transform}
+/* The nav panel, crumb and Apply slot move with the shared navigation spring. */
+.uxathon-2027 nav.top{position:fixed;z-index:40;top:12px;left:50%;transform:translate(-50%,var(--nav-y,0px));opacity:var(--nav-opacity,1);display:flex;align-items:center;gap:2px;padding:6px;white-space:nowrap;isolation:isolate}
+.uxathon-2027 nav.top::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:16px;background:rgba(242,242,236,.86);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);box-shadow:0 0 0 1px var(--line),0 10px 30px rgba(20,23,18,.1)}
+/* page changes: the nav cuts away, then re-forms; nothing here applies at rest */
+.uxathon-2027 nav.top.gone{visibility:hidden;pointer-events:none}
+/* The bar grows by resizing its own box, never by clipping the nav: a clip (or filter, or opacity)
+   on the nav would switch off the bar's backdrop blur, so it would change colour as it formed. */
+.uxathon-2027 nav.top.forming{pointer-events:none}
+.uxathon-2027 nav.top.forming::before{inset:var(--pill-t) var(--pill-l)}
+.uxathon-2027 nav.top.forming>:is(.brand,.sep,.crumb){translate:0 var(--nav-drop);opacity:var(--nav-drop-o)}
+.uxathon-2027 nav.top.pre{--nav-y:-14px;--nav-opacity:0;pointer-events:none}
+.uxathon-2027 .brand{display:flex;align-items:center;gap:10px;font-weight:500;text-decoration:none;white-space:nowrap}
+.uxathon-2027 .brand svg{width:18px;height:18px;transition:opacity .4s}
+.uxathon-2027 nav .brand{height:44px;padding:0 10px;border-radius:var(--rs);font-size:14px}
+/* the nav mark carries two eyes, so it runs a little larger than elsewhere */
+.uxathon-2027 nav .brand .navmark{width:22px;height:22px}
+.uxathon-2027 .navmark .eye{fill:var(--paper)}
+.uxathon-2027 nav .brand:hover{background:rgba(20,23,18,.06)}
+.uxathon-2027 .sep{width:14px;height:14px;color:#9a9e94;flex:none;transition:opacity .4s}
+.uxathon-2027 .crumb{display:flex;flex:none;overflow:hidden;align-items:center;gap:6px;height:44px;padding:0 10px;border-radius:var(--rs);font-size:14px;color:var(--soft);transition:background .2s}
+.uxathon-2027 .crumb:hover,.uxathon-2027 .crumb[aria-expanded=true]{background:rgba(20,23,18,.06);color:var(--ink)}
+.uxathon-2027 .crumb svg{width:12px;height:12px;transition:transform .35s var(--spring)}
+.uxathon-2027 .crumb[aria-expanded=true] svg{transform:rotate(180deg)}
+.uxathon-2027 #crumbt{display:inline-flex;overflow:hidden;padding-bottom:2px;margin-bottom:-2px}.uxathon-2027 #crumbt>span{display:inline-block;white-space:pre;transform:translateY(var(--ry,0))}
+/* In the nav, Apply is a chip of the bar (as in the reference's white chips): the crumb's height,
+   radius and type size, near-solid white so it stands off the frosted bar without going dark. */
+.uxathon-2027 .menu{position:absolute;top:calc(100% + 8px);left:50%;min-width:220px;padding:6px;border-radius:16px;background:rgba(242,242,236,.96);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 0 0 1px var(--line),0 16px 40px rgba(20,23,18,.14);display:flex;flex-direction:column;transform-origin:top center;transform:translateX(-50%)}
+.uxathon-2027 .menu[hidden]{display:none}
+.uxathon-2027 .menu a{display:flex;align-items:center;justify-content:space-between;gap:24px;height:44px;padding:0 14px;border-radius:var(--rs);font-size:15px;text-decoration:none;color:var(--soft)}
+.uxathon-2027 .menu a:hover,.uxathon-2027 .menu a:focus-visible{background:rgba(20,23,18,.06);color:var(--ink)}
+.uxathon-2027 .menu a[aria-current=true]{color:var(--ink);font-weight:500}
+.uxathon-2027 .menu a small{font-size:13px;color:#8a8e84}
+/* hero card */
+.uxathon-2027 .hero{padding:var(--top) 0 0}
+.uxathon-2027 .hstack>.hero{position:sticky;top:0;z-index:0}
+.uxathon-2027 .hstack>.hero .hcard{transform-origin:50% 30%}
+.uxathon-2027 .hcard{height:calc(100svh - var(--top) - var(--in));min-height:600px;color:var(--ink);background:var(--paper);box-shadow:inset 0 0 0 1px var(--line)}
+.uxathon-2027 .hcard>.ph{inset:0 0 -5% 0}
+/* paper at the very top for the title, thinning out so the blue sky shows before the grass */
+.uxathon-2027 .hcard::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(var(--paper),rgba(250,250,246,.9) 14%,rgba(250,250,246,.5) 30%,rgba(250,250,246,0) 48%)}
+.uxathon-2027 .hin{z-index:2!important}
+.uxathon-2027 .hin{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:calc(4*var(--L)) var(--ml) 0}
+.uxathon-2027 .hin .pre{font-size:14px;line-height:20px;color:var(--soft)}
+.uxathon-2027 .hin .hact{margin-top:calc(1.5*var(--L))}
+.uxathon-2027 .hin h1{margin-top:8px;font-size:21vw;line-height:.9;letter-spacing:-.06em;font-weight:500}
+.uxathon-2027 .hin h1 span{display:block}
+.uxathon-2027 .hin .stmt{text-wrap:balance;margin-top:var(--L);max-width:22em;font-size:20px;line-height:28px;letter-spacing:-.015em;color:#23271f}
+.uxathon-2027 .hin .lead{display:inline-flex;align-items:center;gap:10px;max-width:100%;margin-top:20px;padding:8px 14px;border-radius:var(--rs);background:rgba(250,250,246,.34);border:1px solid rgba(255,255,255,.42);-webkit-backdrop-filter:blur(10px) saturate(1.1);backdrop-filter:blur(10px) saturate(1.1);color:#23271f;font-size:15px;font-weight:500;line-height:20px;text-align:left;text-wrap:balance}
+.uxathon-2027 .hin .lead svg{width:16px;height:16px;flex:none;color:#2f4a2a}
+.uxathon-2027 .hin .lead b{font-weight:600;color:#141712}
+.uxathon-2027 .hin .lead b,.uxathon-2027 .hin .lead .t{white-space:nowrap}
+.uxathon-2027 .hin .hact{justify-content:center}
+.uxathon-2027 .w8{display:inline-block;white-space:pre}
+.uxathon-2027 .nb{white-space:nowrap}
+.uxathon-2027 .jl{display:inline-flex;vertical-align:-.3em;margin:0 .22em 0 .12em;isolation:isolate}
+.uxathon-2027 .jl span{width:1.35em;height:1.35em;border-radius:50%;background:#fff var(--img) center/cover no-repeat;border:.1em solid var(--paper);box-sizing:content-box;box-shadow:0 2px 10px rgba(20,23,18,.22)}
+.uxathon-2027 .jl span+span{margin-left:-.5em}
+.uxathon-2027 .hact{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:var(--L)}
+
+.uxathon-2027 .hact span{font-size:14px;opacity:.85}
+@media(max-width:480px){.uxathon-2027 .hin .lead{max-width:min(100%,20rem);font-size:14px}}
+@media(max-width:480px) and (max-height:680px){
+ .uxathon-2027 .hcard{height:auto}
+ .uxathon-2027 .hin{padding-top:24px;padding-bottom:12px}
+ .uxathon-2027 .hin .stmt{margin-top:16px;font-size:18px;line-height:24px}
+ .uxathon-2027 .hin .hact{margin-top:20px;row-gap:6px}
+ .uxathon-2027 .hin .lead{margin-top:10px}
+}
+/* the day: glass cards on the forest card, like a team-principles board */
+.uxathon-2027 .day{padding:calc(4*var(--L)) 0;margin-top:var(--L);transform-origin:50% 0;will-change:transform}
+.uxathon-2027 .day::after{content:"";position:absolute;inset:0;background:rgba(10,16,10,.32);pointer-events:none}
+.uxathon-2027 .day .g{position:relative;z-index:1}
+.uxathon-2027 .day h2{grid-column:1/-1;text-shadow:0 2px 20px rgba(0,0,0,.3)}
+.uxathon-2027 .gcards{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0;margin-top:calc(2*var(--L))}
+.uxathon-2027 .gcards li{list-style:none;padding:16px;min-height:calc(5*var(--L))}
+.uxathon-2027 .gcards h3{font-size:16px;font-weight:500}
+.uxathon-2027 .gcards p{margin-top:8px;font-size:14px;line-height:20px;opacity:.85}
+/* judges */
+.uxathon-2027 .judges h2{grid-column:1/-1}
+.uxathon-2027 .judges .grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:calc(2*var(--L))}
+.uxathon-2027 .judges figure{margin:0;position:relative;border-radius:var(--rs);overflow:hidden}
+.uxathon-2027 .judges figcaption{position:absolute;left:8px;right:8px;bottom:8px;padding:8px;text-align:center}
+.uxathon-2027 .judges figcaption h3{font-size:14px;line-height:20px}
+.uxathon-2027 .judges figcaption p{font-size:12px;line-height:16px;opacity:.85}
+.uxathon-2027 .face{position:relative;overflow:hidden;aspect-ratio:4/5;background:#cfd0c6}
+/* mentors */
+.uxathon-2027 .mentors{height:400svh;background:#2c3428}
+.uxathon-2027 .mph{position:absolute;inset:0}
+.uxathon-2027 .mph::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(14,20,12,.55),rgba(14,20,12,.35) 45%,rgba(14,20,12,.6))}
+.uxathon-2027 .mentors .st{position:sticky;top:0;height:100svh;overflow:hidden;perspective:900px}
+.uxathon-2027 .mentors .chap{color:rgba(255,255,255,.75)}
+.uxathon-2027 .mhead{position:absolute;top:calc(var(--top) + var(--L));left:0;right:0;z-index:2}
+.uxathon-2027 .mhead h2{grid-column:1/-1}
+.uxathon-2027 .space{position:absolute;inset:0;transform-style:preserve-3d}
+.uxathon-2027 .mc{--w:clamp(132px,34vw,240px);position:absolute;left:50%;top:54%;width:var(--w);margin:calc(var(--w)*-.625) 0 0 calc(var(--w)*-.5);border-radius:var(--rs);will-change:transform,opacity,filter}
+.uxathon-2027 .mfoot{position:absolute;left:0;right:0;bottom:calc(2*var(--L));z-index:2}
+.uxathon-2027 .mfoot .cap{grid-column:1/-1}
+.uxathon-2027 .mfoot .cap p{font-size:14px;color:rgba(255,255,255,.75)}
+.uxathon-2027 .mfoot .cap h3{font-size:32px;line-height:calc(2*var(--L));font-weight:500;letter-spacing:-.02em}
+.uxathon-2027 .mprog{grid-column:1/-1;height:2px;border-radius:2px;background:rgba(255,255,255,.2);margin-top:var(--L);overflow:hidden}.uxathon-2027 .mprog i{display:block;height:100%;background:#fff;transform-origin:left;transform:scaleX(0)}
+/* partners */
+.uxathon-2027 .partners h2{grid-column:1/-1}
+.uxathon-2027 .leadp{grid-column:1/-1;position:relative;margin-top:calc(2*var(--L));height:calc(10*var(--L));display:grid;place-items:center;color:#fff;overflow:hidden;border-radius:var(--r);background:#3b4650}
+.uxathon-2027 .leadp>div{position:absolute;inset:-12% 0;will-change:transform}
+.uxathon-2027 .leadp::after{content:"";position:absolute;inset:0;background:rgba(14,20,12,.42)}
+.uxathon-2027 .leadp .lab{position:absolute;left:var(--L);top:var(--L);z-index:1;font-size:14px;opacity:.9}
+.uxathon-2027 .leadp .lg{position:relative;z-index:1;font-size:36px;gap:14px}.uxathon-2027 .leadp .lg svg{width:40px;height:40px}
+.uxathon-2027 .logos{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;padding:0;margin-top:8px;border-radius:var(--r);overflow:hidden;background:var(--line);border:1px solid var(--line)}
+.uxathon-2027 .logos li{list-style:none;display:grid;place-items:center;height:calc(5*var(--L));background:var(--bg);color:var(--ink)}
+.uxathon-2027 .logos li .lg{opacity:.62;transition:opacity .3s}.uxathon-2027 .logos li:hover .lg{opacity:1}
+.uxathon-2027 .lg{display:inline-flex;align-items:center;gap:8px;font-size:18px;line-height:1;white-space:nowrap}
+.uxathon-2027 .lg svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.uxathon-2027 .lg svg .f{fill:currentColor;stroke:none}
+.uxathon-2027 .rv{opacity:0;transform:translateY(16px);transition:opacity .7s cubic-bezier(.2,.7,.2,1) var(--d,0s),transform .7s cubic-bezier(.2,.7,.2,1) var(--d,0s)}.uxathon-2027 .rv.in{opacity:1;transform:none}
+/* summit: one glass award card at a time, sliding along the ridge */
+.uxathon-2027 .awards{height:560svh;background:transparent;clip-path:none;overflow:visible}
+.uxathon-2027 .awards .st{position:sticky;top:0;height:100svh;overflow:hidden;border-radius:var(--r);background:var(--paper);transform-origin:50% 30%;will-change:transform}
+.uxathon-2027 .ridge{position:absolute;inset:0;will-change:transform}
+.uxathon-2027 .shade{position:absolute;inset:0;background:linear-gradient(rgba(20,16,30,.35),rgba(20,16,30,0) 40%,rgba(20,16,30,.35))}
+.uxathon-2027 .awards:not(.photo-ready) .shade{visibility:hidden}
+.uxathon-2027 .dim{position:absolute;inset:0;z-index:5;background:#0e0c14;opacity:0;pointer-events:none}
+.uxathon-2027 .atrack{position:absolute;inset:0 auto 0 0;display:flex;will-change:transform}
+.uxathon-2027 .pane{flex:none;width:100vw;height:100%;display:flex;flex-direction:column;justify-content:center;padding:var(--top) var(--mr) 0 var(--ml)}
+.uxathon-2027 .aintro{color:var(--ink)}
+.uxathon-2027 .aintro .chap{color:var(--soft)}
+.uxathon-2027 .photo-ready .aintro{color:#fff}
+.uxathon-2027 .photo-ready .aintro .chap{color:rgba(255,255,255,.85)}
+.uxathon-2027 .aintro h2{font-size:56px;line-height:calc(3*var(--L));letter-spacing:-.05em}
+.uxathon-2027 .aintro p{margin-top:8px;font-size:20px;font-weight:300}
+.uxathon-2027 .aw{align-items:center}
+/* award cards: printed paper cards. One paper colour, one ink, one engraved image that moves slowly, the award name set big at the foot */
+.uxathon-2027 .acard{position:relative;width:min(74vw,360px,calc((100svh - 220px)*.714));aspect-ratio:5/7;padding:var(--L);display:flex;flex-direction:column;justify-content:flex-end;border-radius:var(--r);overflow:hidden;color:var(--ink);background:var(--paper-c);box-shadow:0 1px 1px rgba(10,8,20,.12),0 2px 6px rgba(10,8,20,.12),0 30px 60px -18px rgba(10,8,20,.6);transform-origin:50% 100%;will-change:transform}
+.uxathon-2027 .acard .art{position:absolute;left:0;right:0;top:0;width:100%;height:68.6%}
+.uxathon-2027 .acard .art.fade{-webkit-mask-image:linear-gradient(#000 72%,transparent);mask-image:linear-gradient(#000 72%,transparent)}
+.uxathon-2027 .acard::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+ background:linear-gradient(transparent 49.7%,rgba(0,0,0,.07) 50%,rgba(255,255,255,.12) 50.25%,transparent 50.6%),
+ url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+ mix-blend-mode:multiply;opacity:.32}
+.uxathon-2027 .acard .amark{position:absolute;top:var(--L);right:var(--L);width:20px;height:20px;fill:currentColor}
+.uxathon-2027 .acard h3{position:relative;font-size:clamp(38px,10.5vw,52px);line-height:.94;letter-spacing:-.05em;font-weight:500}
+/* each image moves slowly, like something alive in the landscape */
+.uxathon-2027 .a-r .breathe{transform-origin:258px 206px;animation:uxa27-breathe 8s cubic-bezier(.45,0,.55,1) infinite alternate}
+@keyframes uxa27-breathe{to{transform:scale(1.04) rotate(2.5deg)}}
+.uxathon-2027 .a-p .art{transform-origin:50% 45%;animation:uxa27-sway 7s cubic-bezier(.45,0,.55,1) infinite alternate}
+@keyframes uxa27-sway{from{transform:translate(-6px,-3px) rotate(-1.4deg) scale(1.03)}to{transform:translate(7px,5px) rotate(1.6deg) scale(1.05)}}
+.uxathon-2027 .awards:not(.live) .acard *{animation-play-state:paused}
+.uxathon-2027 .aticks{position:absolute;left:var(--ml);right:var(--mr);bottom:calc(var(--L) + 8px);display:flex;gap:8px}
+.uxathon-2027 .aticks i{flex:1;height:2px;border-radius:2px;background:rgba(255,255,255,.3);overflow:hidden}.uxathon-2027 .aticks i b{display:block;height:100%;background:#fff;transform-origin:left;transform:scaleX(0)}
+/* the summit: sign-up card, then the footer */
+.uxathon-2027 .fin{position:relative;z-index:2;margin-top:-100svh;margin-bottom:var(--in);min-height:100svh;display:grid;place-items:center;text-align:center;padding:calc(4*var(--L)) 0}
+.uxathon-2027 .fin::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(14,12,24,.35),rgba(14,12,24,.15) 40%,rgba(14,12,24,.55));pointer-events:none}
+.uxathon-2027 .fin .g{position:relative;z-index:1;width:100%}
+.uxathon-2027 .fin svg{width:28px;height:28px;margin:0 auto var(--L);display:block}
+.uxathon-2027 .fin h2{font-size:48px;line-height:calc(2*var(--L));text-shadow:0 2px 24px rgba(0,0,0,.25)}
+.uxathon-2027 .fin p{margin:var(--L) auto calc(2*var(--L));max-width:34ch;opacity:.92}
+.uxathon-2027 footer .frow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;padding:var(--L) 0 calc(2*var(--L));font-size:14px}
+.uxathon-2027 footer nav{display:flex;flex-wrap:wrap;gap:0 16px}.uxathon-2027 footer nav a{padding:10px 0;text-decoration:none}.uxathon-2027 footer nav a:hover{text-decoration:underline}
+.uxathon-2027 footer .frow p{color:var(--soft)}
+/* page change: the page goes, the next card pushes up from below */
+/* progressive blur at the bottom edge: content softens as it leaves the screen, like Keyaan's site */
+.uxathon-2027 .pblur{position:fixed;left:0;right:0;bottom:0;height:min(14svh,120px);z-index:28;pointer-events:none}
+.uxathon-2027 .pblur i{position:absolute;inset:0;transition:opacity .35s cubic-bezier(.2,.7,.2,1)}
+/* the blur only softens scenery; it steps aside where captions, progress bars or footer links sit at the bottom edge */
+.uxathon-2027 .pblur.off i{opacity:0}
+.uxathon-2027 .pblur i:nth-child(1){-webkit-backdrop-filter:blur(.5px);backdrop-filter:blur(.5px);-webkit-mask-image:linear-gradient(transparent 0,#000 25%,#000 40%,transparent 55%);mask-image:linear-gradient(transparent 0,#000 25%,#000 40%,transparent 55%)}
+.uxathon-2027 .pblur i:nth-child(2){-webkit-backdrop-filter:blur(1.5px);backdrop-filter:blur(1.5px);-webkit-mask-image:linear-gradient(transparent 25%,#000 45%,#000 60%,transparent 75%);mask-image:linear-gradient(transparent 25%,#000 45%,#000 60%,transparent 75%)}
+.uxathon-2027 .pblur i:nth-child(3){-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);-webkit-mask-image:linear-gradient(transparent 45%,#000 65%,#000 80%,transparent 95%);mask-image:linear-gradient(transparent 45%,#000 65%,#000 80%,transparent 95%)}
+.uxathon-2027 .pblur i:nth-child(4){-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);-webkit-mask-image:linear-gradient(transparent 70%,#000 100%);mask-image:linear-gradient(transparent 70%,#000 100%)}
+/* Page change, as in the reference: the page cuts to one solid colour, and the destination's card
+   slides up over it exactly as it looks at rest (no blur, no tint, nothing hiding its photo). */
+.uxathon-2027 #veil{position:fixed;inset:0;z-index:35;background:var(--bg);opacity:0;pointer-events:none;visibility:hidden}
+.uxathon-2027 #veil[data-active]{visibility:visible}
+.uxathon-2027 .rising{z-index:36!important}
+.uxathon-2027 .rising .dim{visibility:hidden}
+/* altitude rail */
+.uxathon-2027 .rail{position:fixed;z-index:30;top:0;bottom:0;right:12px;width:1px;background:#fff;mix-blend-mode:difference;opacity:.5;pointer-events:none;transition:opacity .6s}
+.uxathon-2027 .mark{position:fixed;z-index:30;right:12px;top:0;display:flex;align-items:center;gap:8px;color:#fff;mix-blend-mode:difference;pointer-events:none;will-change:transform;transition:opacity .6s}
+.uxathon-2027 .mark::after{content:"";width:12px;height:1px;background:#fff}
+.uxathon-2027 .mark p{display:none;text-align:right;font:13px/1.4 var(--font-geist-mono),monospace;white-space:nowrap}.uxathon-2027 .mark p span{display:block;font-family:var(--font-geist),sans-serif}
+.uxathon-2027 .pre-rail,.uxathon-2027 .idle{opacity:0!important;transition-duration:.25s!important}
+@media(max-width:719px){.uxathon-2027 .logos .lg{zoom:.84}}
+@media(min-width:720px){.uxathon-2027{--gap:24px;--ml:40px;--mr:64px}
+ .uxathon-2027 .g{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .uxathon-2027 .hin h1{font-size:13vw;white-space:nowrap}.uxathon-2027 .hin h1 span{display:inline}.uxathon-2027 .hin .stmt{font-size:22px;line-height:30px}
+ .uxathon-2027 .judges .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .uxathon-2027 .logos{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .uxathon-2027 .leadp{height:calc(14*var(--L))}.uxathon-2027 .leadp .lg{font-size:48px}.uxathon-2027 .leadp .lg svg{width:52px;height:52px}
+ .uxathon-2027 .fin h2{font-size:64px;line-height:calc(3*var(--L))}
+ .uxathon-2027 .gcards{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .uxathon-2027 .rail,.uxathon-2027 .mark{right:24px}}
+@media(min-width:1100px){.uxathon-2027{--ml:64px;--mr:96px;--in:12px}
+ .uxathon-2027 .g{grid-template-columns:repeat(12,minmax(0,1fr))}
+ .uxathon-2027 h2{font-size:56px;line-height:calc(3*var(--L))}
+ .uxathon-2027 .hin{padding-top:calc(5*var(--L))}
+ .uxathon-2027 .hin h1{font-size:min(15vw,200px)}.uxathon-2027 .hin .stmt{font-size:24px;line-height:32px}
+ .uxathon-2027 .gcards li{min-height:calc(7*var(--L));padding:var(--L)}
+ .uxathon-2027 .aintro h2{font-size:96px;line-height:calc(4*var(--L))}
+ .uxathon-2027 .logos li{height:calc(6*var(--L))}
+ .uxathon-2027 .fin h2{font-size:80px;line-height:calc(4*var(--L))}
+ .uxathon-2027 .mark p{display:block}.uxathon-2027 .rail,.uxathon-2027 .mark{right:40px}}
+/* entrance start state (only while html.entering; never applied with reduced motion) */
+.uxathon-2027.entering .hcard{transform:translateY(70vh);filter:blur(10px)}
+.uxathon-2027.entering .hin>:not(.stmt),.uxathon-2027.entering .jl span{opacity:0}
+.uxathon-2027.entering .w8{opacity:0;filter:blur(8px)}
+@media(prefers-reduced-motion:reduce){.uxathon-2027 *{transition:none!important;animation:none!important}}
+/* ---------- About (pinned card): the grid forms as it arrives. "Your climb" is the next card and slides over it. ---------- */
+.uxathon-2027 .uxa,.uxathon-2027 .ucta{--k:1;--gut:clamp(20px,4vw,calc(40px*var(--k)));--gutr:clamp(20px,6vw,calc(80px*var(--k)));--uink:#13201A;--upaper:#F1F2EC;--alpine:#1C2F3E;--mute:#5B6359;--blue:#325DC4;--mono:var(--font-geist-mono),'Geist Mono',ui-monospace,monospace;--ease:cubic-bezier(.22,1,.36,1);position:relative;margin:var(--in) var(--in) 0}
+.uxathon-2027 .uxa *,.uxathon-2027 .ucta *{box-sizing:border-box}
+.uxathon-2027 .uxa h2,.uxathon-2027 .uxa p,.uxathon-2027 .ucta h2,.uxathon-2027 .ucta p{margin:0;max-width:none;text-shadow:none}
+.uxathon-2027 .uxa{height:360svh;--sx0:.5}
+.uxathon-2027 .uxa .uxa-st,.uxathon-2027 .ucta .ucta-st{position:sticky;top:var(--top);height:calc(100svh - var(--top) - var(--in));min-height:520px;overflow:hidden;border-radius:var(--r);transform-origin:50% 30%;will-change:transform}
+.uxathon-2027 .uxa .uxa-st{background:var(--paper);color:var(--uink);box-shadow:inset 0 0 0 1px var(--line),0 -12px 40px rgba(20,23,18,.10)}
+/* the About grid */
+.uxathon-2027 .uxa .al{position:absolute;inset:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));color:var(--uink)}
+.uxathon-2027 .uxa .al .tx{padding:clamp(18px,3.6vh,calc(32px*var(--k))) var(--gutr) clamp(18px,3.6vh,calc(36px*var(--k))) var(--gut);display:flex;flex-direction:column;justify-content:space-between;gap:12px;overflow:hidden;opacity:0}
+.uxathon-2027 .uxa .al .tx1{padding-top:clamp(18px,3.6vh,calc(32px*var(--k)))}
+.uxathon-2027 .uxa .al h2{align-self:flex-end;max-width:calc(560px*var(--k));text-align:right;font-size:clamp(24px,min(3vw,5.4vh),calc(44px*var(--k)));font-weight:500;letter-spacing:-.04em;line-height:1.06}
+.uxathon-2027 .uxa .al .tx2{padding-right:var(--gut);border-top:1px solid #D9DBD2}
+.uxathon-2027 .uxa .al .tx2 p{max-width:calc(520px*var(--k));font-size:clamp(16px,2.6vh,calc(20px*var(--k)));line-height:1.45;letter-spacing:-.01em}
+/* About content (from the posters): top right says what it is, bottom left
+   says what to expect. Nothing the hero or Apply card already says. */
+.uxathon-2027 .uxa .al .lab{display:block;min-height:1.5em;color:var(--mute)} /* holds its line while it decodes in */
+.uxathon-2027 .uxa .al .t1{width:100%;max-width:calc(600px*var(--k));display:flex;flex-direction:column;gap:clamp(10px,1.6vh,calc(16px*var(--k)))}
+.uxathon-2027 .uxa .al .t1 h2{align-self:auto;text-align:left;max-width:none}
+.uxathon-2027 .uxa .al .sponsors{display:flex;flex-direction:column;gap:12px}
+.uxathon-2027 .uxa .al .sponsors ul{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:16px calc(36px*var(--k))}
+.uxathon-2027 .uxa .al .sponsors img{display:block;width:auto;height:calc(var(--lh)*1px*var(--k))}
+.uxathon-2027 .uxa .al .expect{margin:0;width:100%;max-width:calc(620px*var(--k))}
+.uxathon-2027 .uxa .al .expect>div{display:grid;grid-template-columns:calc(150px*var(--k)) 1fr;gap:calc(20px*var(--k));padding:clamp(12px,2vh,calc(20px*var(--k))) 0;border-top:1px solid #D9DBD2;align-items:baseline}
+.uxathon-2027 .uxa .al .expect dt{font-size:clamp(15px,2.1vh,calc(18px*var(--k)));font-weight:500;letter-spacing:-.01em}
+.uxathon-2027 .uxa .al .expect dd{margin:0;font-size:clamp(15px,2.1vh,calc(18px*var(--k)));line-height:1.4;color:#3a4038}
+
+.uxathon-2027 .uxa .uph{position:absolute;overflow:hidden;transform-origin:0 0;will-change:transform,opacity;opacity:0;transform:scaleX(var(--sx0))}
+.uxathon-2027 .uxa .uph .uimg{position:absolute;inset:0;transform-origin:0 0;will-change:transform;transform:scaleX(calc(1/var(--sx0)))}
+/* the second photo grows out of the right-hand cell */
+.uxathon-2027 .uxa .uph+.uph,.uxathon-2027 .uxa .uph+.uph .uimg{transform-origin:100% 0}
+.uxathon-2027 .uxa .uph .ulayer,.uxathon-2027 .uxa .uph picture{position:absolute;inset:0;display:block}
+/* each photo drifts slowly so the scene feels alive; the two move out of step */
+.uxathon-2027 .uxa .uph .ulayer{animation:uxa27-udrift 18s ease-in-out infinite alternate;will-change:transform}
+.uxathon-2027 .uxa .uph+.uph .ulayer{animation-duration:22s;animation-direction:alternate-reverse}
+/* the sky in the second photo: two sheets of thin cloud drift across at different speeds, masked
+   to the sky with the photo's own crop (mask: about-2-sky.png, same shape as the photo) */
+.uxathon-2027 .uxa .usky{position:absolute;inset:0;overflow:hidden;pointer-events:none;-webkit-mask:url(/events/uxathon-2027/sky/about-2-sky.png) center 18%/cover no-repeat;mask:url(/events/uxathon-2027/sky/about-2-sky.png) center 18%/cover no-repeat}
+.uxathon-2027 .uxa .usky i{position:absolute;left:0;top:-6%;width:200%;height:70%;background:url(/events/uxathon-2027/sky/clouds.webp) 0 0/50% 100% repeat-x;opacity:.75;animation:uxa27-usky 80s linear infinite;will-change:transform}
+.uxathon-2027 .uxa .usky i+i{top:4%;height:52%;opacity:.45;animation-duration:130s;background-position:-37% 0}
+@keyframes uxa27-usky{to{transform:translate3d(-50%,0,0)}}
+@keyframes uxa27-udrift{from{transform:scale(1.03) translate(-1%,-.6%)}to{transform:scale(1.06) translate(1%,.6%)}}
+.uxathon-2027 .hshade{position:absolute;inset:0;z-index:5;background:#0e140c;opacity:0;pointer-events:none;border-radius:inherit}
+.uxathon-2027 .hstack>.hero .hcard{will-change:transform}
+.uxathon-2027 .uxa .uph img,.uxathon-2027 .ucta .ucta-st>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.uxathon-2027 .uxa .udim,.uxathon-2027 .ucta .udim{position:absolute;inset:0;background:#0e140c;opacity:0;pointer-events:none;z-index:6}
+.uxathon-2027 .uanchor{position:absolute;left:0;width:1px;height:1px}
+/* sections a jump focuses (for screen readers) are not controls: no focus ring */
+.uxathon-2027 main [tabindex="-1"]:focus{outline:none}
+.uxathon-2027 #about.uanchor{top:110vh}
+@media (max-width:760px){.uxathon-2027 #about.uanchor{top:0}}
+/* "Your climb" card */
+.uxathon-2027 .ucta{z-index:2;margin-top:-100svh;height:250svh}
+.uxathon-2027 .ucta .ucta-st{color:var(--alpine);background:#dfe5ea}
+.uxathon-2027 .ucta .ucta-st>img{object-position:center 62%}
+.uxathon-2027 .uxa .mono,.uxathon-2027 .ucta .mono{font-family:var(--mono);font-size:calc(11px*var(--k));line-height:1.5;letter-spacing:.08em;text-transform:uppercase}
+@media (max-width:1023px) and (min-width:761px){
+  .uxathon-2027 .uxa .al .tx{padding-left:28px;padding-right:28px}
+  .uxathon-2027 .uxa .al h2{font-size:clamp(22px,3.4vw,34px)}
+  .uxathon-2027 .uxa .al .expect>div{grid-template-columns:1fr;gap:2px;padding:clamp(8px,1.4vh,14px) 0}
+  .uxathon-2027 .uxa .al .expect dt,.uxathon-2027 .uxa .al .expect dd{font-size:clamp(14px,1.9vh,16px)}
+}
+@media (max-width:760px){
+  .uxathon-2027 .uxa .al{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(64px,1fr) auto auto minmax(56px,.8fr)}
+  /* phone: one column on the 24px grid. 24px from the photos to the text, 24px between
+     blocks, 8px from a label to what it labels, the same 20px side gutter throughout */
+  .uxathon-2027 .uxa .al .tx{padding:0 20px;gap:24px;justify-content:flex-start}
+  .uxathon-2027 .uxa .al .tx1{padding-top:24px}
+  .uxathon-2027 .uxa .al .tx2{padding:24px 20px 24px;border-top:0;gap:8px}
+  .uxathon-2027 .uxa .al h2{text-align:left;align-self:auto;font-size:clamp(21px,6.2vw,28px);max-width:none}
+  .uxathon-2027 .uxa .al .expect>div{grid-template-columns:112px 1fr;gap:16px;padding:12px 0}
+  .uxathon-2027 .uxa .al .expect dt,.uxathon-2027 .uxa .al .expect dd{font-size:15px}
+  .uxathon-2027 .uxa .al .t1{gap:8px}
+  .uxathon-2027 .uxa .al .sponsors{gap:8px}
+  .uxathon-2027 .uxa .al .sponsors ul{gap:12px 20px;flex-wrap:nowrap}
+  .uxathon-2027 .uxa .al .sponsors img{height:calc(var(--lh)*.7px)}
+}
+@media (max-width:760px) and (max-height:700px){.uxathon-2027 .uxa .al .tx{gap:16px}.uxathon-2027 .uxa .al .tx1{padding-top:16px}.uxathon-2027 .uxa .al .tx2{padding:16px 20px}.uxathon-2027 .uxa .al h2{font-size:21px}.uxathon-2027 .uxa .al .expect dt,.uxathon-2027 .uxa .al .expect dd{font-size:14px}.uxathon-2027 .uxa .al .expect>div{padding:8px 0}}
+@media (max-height:520px) and (orientation:landscape){
+  .uxathon-2027 .uxa .uxa-st,.uxathon-2027 .ucta .ucta-st{min-height:0}
+  .uxathon-2027 .uxa .al h2{font-size:clamp(15px,3.8vh,20px)}.uxathon-2027 .uxa .al .tx{padding-top:12px;padding-bottom:12px}.uxathon-2027 .uxa .al .tx1{padding-top:12px}  .uxathon-2027 .ucta h2{font-size:min(6.5vw,13vh)}.uxathon-2027 .ucta .cbody{bottom:20px;gap:8px}.uxathon-2027 .ucta .cstats{display:none}
+}
+.uxathon-2027 .uxa{z-index:1}
+@media(max-width:719px){.uxathon-2027 .rail,.uxathon-2027 .mark{display:none}}
+@media (max-width:760px){
+  .uxathon-2027 .ucta{margin-top:calc(-1*var(--h,100svh))}
+  .uxathon-2027 .uxa{height:200svh}
+  .uxathon-2027 .uxa .uxa-st{min-height:0}
+  .uxathon-2027 .uxa .al{grid-template-rows:minmax(0,1fr) auto auto minmax(0,.8fr)}
+}
+/* the Apply card: the summit photo, white type */
+.uxathon-2027 .ucta{height:auto;margin-bottom:var(--in)}
+.uxathon-2027 .ucta .ucta-st{position:relative;color:#fff;background:#3b3550}
+.uxathon-2027 .ucta .ucta-st>img{object-position:center 62%}
+.uxathon-2027 .ucta .ucta-st::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(14,12,24,.4),rgba(14,12,24,0) 28%,rgba(14,12,24,0) 45%,rgba(14,12,24,.62));pointer-events:none}
+/* One block, read top to bottom: when it starts, the deadline, the button. The trail readouts
+   sit in a thin strip along the top; their numbers roll in (see useClimbReadouts). */
+.uxathon-2027 .ucta .ctop{position:absolute;top:clamp(20px,4vh,calc(36px*var(--k)));left:var(--gut);right:var(--gutr);display:flex;justify-content:space-between;align-items:baseline;gap:12px 28px;flex-wrap:wrap;color:rgba(255,255,255,.88)}
+.uxathon-2027 .ucta .cstats{display:grid;grid-template-columns:repeat(3,auto);column-gap:calc(32px*var(--k))}
+.uxathon-2027 .ucta .cstats>span{display:flex;flex-direction:column;gap:2px}
+.uxathon-2027 .ucta .cstats i{font-style:normal;color:rgba(255,255,255,.6)}
+.uxathon-2027 .ucta .cbody{position:absolute;left:var(--gut);right:var(--gutr);bottom:clamp(28px,7vh,calc(72px*var(--k)));display:flex;flex-direction:column;align-items:flex-start;gap:calc(14px*var(--k))}
+.uxathon-2027 .ucta h2{max-width:12ch;font-size:clamp(40px,min(6.6vw,12vh),calc(96px*var(--k)));font-weight:600;letter-spacing:-.045em;line-height:1;color:#fff;text-wrap:balance;text-shadow:0 2px 24px rgba(0,0,0,.22)}
+.uxathon-2027 .ucta .cdead{font-size:clamp(16px,calc(19px*var(--k)),22px);font-weight:500;line-height:1.35;color:rgba(255,255,255,.94)}
+.uxathon-2027 .ucta .crow{display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px;margin-top:calc(6px*var(--k))}
+.uxathon-2027 .ucta .ccount{display:flex;align-items:center;gap:8px;color:rgba(255,255,255,.88);font-variant-numeric:tabular-nums}
+.uxathon-2027 .ucta .sq{width:8px;height:8px;background:#7fa2ff;display:inline-block;flex:none}
+.uxathon-2027 .ucta .mono{font-variant-numeric:tabular-nums}
+.uxathon-2027 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (max-width:760px){
+  .uxathon-2027 .ucta .ucta-st{height:auto;min-height:calc(100svh - var(--top) - var(--in));display:flex;flex-direction:column;justify-content:space-between;gap:32px;padding:28px 20px max(28px,env(safe-area-inset-bottom))}
+  .uxathon-2027 .ucta .ctop,.uxathon-2027 .ucta .cbody{position:relative;top:auto;left:auto;right:auto;bottom:auto}
+  .uxathon-2027 .ucta .ctop{flex-direction:column;gap:14px}
+  .uxathon-2027 .ucta .cstats{column-gap:24px}
+  .uxathon-2027 .ucta h2{font-size:clamp(40px,12.5vw,56px)}
+}
+.uxathon-2027 .ucta .ucta-st>:not(img){z-index:1}
+.uxathon-2027 footer .flogo{display:grid;place-items:center;width:44px;height:44px;margin-left:-10px;border-radius:var(--rs);color:var(--ink)}
+.uxathon-2027 footer .flogo:hover{background:rgba(20,23,18,.06)}
+.uxathon-2027 footer .flogo svg{width:22px;height:22px}
+.uxathon-2027 footer .frow nav{margin-right:auto}
+/* About photos on the scroll itself (Chrome, Edge, Safari 26+): no script runs per frame, so they can't
+   fall behind the card. They fade in while the card slides up, then grow once it has pinned. */
+@supports (animation-timeline:view()){
+  .uxathon-2027 .uxa.sdt{view-timeline:--about block}
+  .uxathon-2027 .uxa.sdt .uph{animation:uxa27-ufade linear both,uxa27-ugrow cubic-bezier(.22,1,.36,1) both;animation-timeline:--about,--about;animation-range:cover 30vh cover 90vh,cover 100vh cover 170vh}
+  .uxathon-2027 .uxa.sdt .uph .uimg{animation:uxa27-ucounter cubic-bezier(.22,1,.36,1) both;animation-timeline:--about;animation-range:cover 100vh cover 170vh}
+}
+@keyframes uxa27-ufade{from{opacity:0}to{opacity:1}}
+@keyframes uxa27-ugrow{from{transform:scaleX(var(--sx0))}to{transform:none}}
+@keyframes uxa27-ucounter{from{transform:scaleX(calc(1/var(--sx0)))}to{transform:none}}
+/* phones: no growth, the photos are already in place when the card slides up */
+@media (max-width:760px){.uxathon-2027 .uxa{--sx0:1}}
+@media (prefers-reduced-motion:reduce){.uxathon-2027 .uxa .uph{opacity:1;transform:none;animation:none!important}.uxathon-2027 .uxa .uph .uimg{transform:none;animation:none!important}}
+/* "See what you get": a soft light halo keeps it readable over sky, cloud and grass */
+.uxathon-2027 .hin .tlink{text-shadow:0 0 1px rgba(250,250,246,.7),0 0 8px rgba(250,250,246,.55)}
+/* UXathon 2027 loading animation */
+.uxathon-2027 #loader{--mono:var(--font-geist-mono,'Geist Mono'),ui-monospace,monospace}
+.uxathon-2027 #loader{position:fixed;inset:0;z-index:100;overflow:hidden}
+.uxathon-2027 #loader .focus{position:absolute;inset:0}
+.uxathon-2027 #loader .bg{position:absolute;inset:0;background:#FFFFFF}
+.uxathon-2027 #loader .center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.uxathon-2027 #loader .glow{width:min(46vh,74vw);aspect-ratio:375/372;filter:blur(60px) saturate(1.3);opacity:0;object-fit:fill}
+.uxathon-2027 #loader .xwrap{will-change:filter,opacity}
+.uxathon-2027 #loader .xbox{position:relative;width:min(46vh,74vw);aspect-ratio:375/372;color:#1E2420;opacity:0;transform:scale(.96)}
+.uxathon-2027 #loader .xin{position:absolute;inset:0}
+.uxathon-2027 .xmask{-webkit-mask-image:var(--xmask);mask-image:var(--xmask);-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.uxathon-2027 #loader .mist{position:absolute;inset:0;z-index:0;transition:opacity .9s ease-in-out}
+.uxathon-2027 #loader .mist .m{position:absolute;inset:0;overflow:hidden}
+.uxathon-2027 #loader .mist .grad{position:absolute;inset:0;background:linear-gradient(180deg,#F3F5F1 0%,#E6ECE4 45%,#D3DED2 78%,#C4D3C4 100%)}
+.uxathon-2027 #loader .fog{position:absolute;left:-25%;width:150%;filter:blur(10px);background:radial-gradient(ellipse at center,rgba(255,255,255,.95) 0%,rgba(255,255,255,.55) 40%,rgba(255,255,255,0) 70%);animation:uxa27-fog linear infinite alternate}
+@keyframes uxa27-fog{from{transform:translateX(var(--from))}to{transform:translateX(var(--to))}}
+.uxathon-2027 #loader .grain{position:absolute;inset:0;opacity:.16;mix-blend-mode:multiply;background-image:var(--grain)}
+.uxathon-2027 #loader .shine{position:absolute;inset:0;background:linear-gradient(105deg,transparent 34%,rgba(255,255,255,.7) 47%,rgba(255,255,255,.25) 53%,transparent 64%);transform:translateX(-130%);animation:uxa27-shine 1.25s cubic-bezier(.45,0,.25,1) .1s forwards}
+@keyframes uxa27-shine{to{transform:translateX(130%)}}
+.uxathon-2027 #loader .outline{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.uxathon-2027 #loader .shot{position:absolute;inset:0;overflow:hidden}
+.uxathon-2027 #loader .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;will-change:transform}
+.uxathon-2027 #loader .gut{position:absolute;background:#FFFFFF}
+.uxathon-2027 #loader .labels{position:absolute;inset:0;z-index:50;pointer-events:none;font-family:var(--mono);font-size:11px;line-height:14px;letter-spacing:.08em;text-transform:uppercase;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .8s .3s}
+.uxathon-2027 #loader .tick{position:absolute;width:11px;height:11px}
+.uxathon-2027 #loader .swap{position:relative;display:inline-block;clip-path:inset(0 -300px);vertical-align:top;height:14px}
+.uxathon-2027 #loader .swap span{display:inline-block;white-space:nowrap}
+.uxathon-2027 #loader .dashes{position:absolute;left:50%;bottom:-22px;transform:translateX(-50%);display:flex;gap:3px}
+.uxathon-2027 #loader .dashes span{width:7px;height:1px;background:currentColor;display:block;opacity:.22;transition:opacity .2s}
+@media (max-width:559px){.uxathon-2027 #loader .coords{display:none}.uxathon-2027 #loader .dashes{left:0;transform:none}}
+@media (prefers-reduced-motion:reduce){.uxathon-2027 #loader *{animation:none!important;transition:none!important}}
+
+/* ---------- The port's own rules ---------- */
+/* The (marketing) layout's `.marketing-home` has `overflow-x: hidden`, which makes it a scroll container and
+   stops the pinned scenes sticking. `clip` hides the same overflow without one; only on this page. */
+.marketing-home:has(.uxathon-2027){overflow-x:clip}
+/* A disabled Apply button (the event is closed, full or past, or a draft preview): the same glass, faded,
+   and it stays put on hover and press */
+.uxathon-2027 .btn:disabled{opacity:.6;cursor:not-allowed}
+.uxathon-2027 .btn:disabled:hover,.uxathon-2027 .btn:disabled:active{background:rgba(50,93,196,.82);transform:none}
