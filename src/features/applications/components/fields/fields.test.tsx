@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import type { ApplicationQuestion } from "@/features/applications/lib/application-form";
+import { validateAnswer, type ApplicationQuestion } from "@/features/applications/lib/application-form";
 
 import { CheckboxGroupField } from "./CheckboxGroupField";
 import { ChoiceCardsField } from "./ChoiceCardsField";
@@ -108,6 +109,33 @@ describe("LongTextField", () => {
     expect(screen.getByText("5/500")).toBeTruthy();
     fireEvent.change(textarea, { target: { value: "Hello!" } });
     expect(onChange).toHaveBeenCalledWith("Hello!");
+  });
+
+  it("keeps a draft already over a lowered limit whole, with its counter and error, until it is edited down", () => {
+    const over = question({ question: "Why?", response_type: "long_text", max_char_limit: 700 });
+    function Draft() {
+      const [value, setValue] = useState("x".repeat(900));
+      return (
+        <LongTextField
+          question={over}
+          number={2}
+          value={value}
+          error={validateAnswer(over, value, "submit") ?? undefined}
+          onChange={setValue}
+        />
+      );
+    }
+    render(<Draft />);
+    const textarea = screen.getByRole("textbox", { name: "2. Why?" }) as HTMLTextAreaElement;
+    expect(textarea.value).toHaveLength(900);
+    expect(screen.getByText("900/700")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("Keep your answer to 700 characters or fewer.");
+
+    fireEvent.change(textarea, { target: { value: "x".repeat(850) } });
+    expect(screen.getByText("850/700")).toBeTruthy();
+    fireEvent.change(textarea, { target: { value: "x".repeat(700) } });
+    expect(screen.getByText("700/700")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows no counter without a limit", () => {

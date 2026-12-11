@@ -39,11 +39,10 @@ import { APPLICATION_FILE_MAX_BYTES } from "@/lib/supabase-helpers/application-f
 import {
   APPLICATIONS_OPEN_NOTICE,
   NEWLY_REQUIRED_REASON,
-  NO_NEW_LIMIT_REASON,
   OPTIONS_LOCKED_REASON,
-  RAISE_LIMIT_REASON,
+  TIGHTER_LIMIT_REASON,
   TYPE_LOCKED_REASON,
-  characterLimitIssue,
+  limitTightened,
   lockedOptionCount,
   savedQuestion,
 } from "../../lib/application-question-rules";
@@ -140,8 +139,7 @@ export function ApplicationQuestionsSection({
             const labelError = questionError === "Question is required." ? questionError : undefined;
             const saved = locked ? savedQuestion(savedQuestions, question) : undefined;
             const retired = locked && Boolean(question.retired_at);
-            const limitIssue = characterLimitIssue(question, saved);
-            const answerError = labelError ? undefined : questionError ?? limitIssue ?? undefined;
+            const answerError = labelError ? undefined : questionError;
             const fixedOptions = lockedOptionCount(saved);
             return (
               <Card key={question.id ?? `application-${index}`} className="gap-4 py-5">
@@ -200,9 +198,8 @@ export function ApplicationQuestionsSection({
                     <Input
                       id={`max_char_limit_${index}`}
                       type="number"
-                      min={saved && saved.max_char_limit !== "" ? saved.max_char_limit : 1}
+                      min={1}
                       step="1"
-                      disabled={saved?.max_char_limit === ""}
                       aria-invalid={!!answerError}
                       aria-describedby={answerError ? `answer_${index}_error` : undefined}
                       value={question.max_char_limit}
@@ -221,7 +218,7 @@ export function ApplicationQuestionsSection({
                         )
                       }
                     />
-                    {saved && <FieldDescription>{saved.max_char_limit === "" ? NO_NEW_LIMIT_REASON : RAISE_LIMIT_REASON}</FieldDescription>}
+                    {limitTightened(question, saved) && <FieldDescription>{TIGHTER_LIMIT_REASON}</FieldDescription>}
                     <FieldError id={`answer_${index}_error`}>{answerError}</FieldError>
                   </Field>
                 )}

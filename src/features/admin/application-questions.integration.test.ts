@@ -452,15 +452,16 @@ const ruleCases: RuleCase[] = [
   { name: "making a required question optional", question: { ...team, is_required: true }, change: { is_required: false }, after: row => expect(row.is_required).toBe(false) },
   { name: "raising a character limit", question: why, change: { max_char_limit: 600 }, after: row => expect(row.max_char_limit).toBe(600) },
   { name: "clearing a character limit", question: why, change: { max_char_limit: null }, after: row => expect(row.max_char_limit).toBeNull() },
-  { name: "lowering a character limit", question: why, change: { max_char_limit: 400 }, reject: "Existing answers would no longer fit: you can only raise the character limit" },
-  { name: "adding a character limit where there was none", question: team, change: { max_char_limit: 300 }, reject: "you can only raise the character limit" },
+  { name: "lowering a character limit", question: why, change: { max_char_limit: 400 }, after: row => expect(row.max_char_limit).toBe(400) },
+  { name: "adding a character limit where there was none", question: team, change: { max_char_limit: 300 }, after: row => expect(row.max_char_limit).toBe(300) },
   { name: "raising a file size limit", question: fileQuestion, change: { max_file_size_bytes: 10_000_000 }, after: row => expect(row.max_file_size_bytes).toBe(10_000_000) },
-  { name: "lowering a file size limit", question: fileQuestion, change: { max_file_size_bytes: 1_000_000 }, reject: "you can only raise the file size limit" },
+  { name: "lowering a file size limit", question: fileQuestion, change: { max_file_size_bytes: 1_000_000 }, after: row => expect(row.max_file_size_bytes).toBe(1_000_000) },
+  { name: "adding a file size limit where there was none", question: fileQuestion, prepare: { max_file_size_bytes: null }, change: { max_file_size_bytes: 2_000_000 }, after: row => expect(row.max_file_size_bytes).toBe(2_000_000) },
   { name: "widening the file types", question: fileQuestion, change: { allowed_file_types: ["pdf", "docx"] }, after: row => expect(row.allowed_file_types).toEqual(["pdf", "docx"]) },
   { name: "no longer restricting file types", question: fileQuestion, change: { restrict_file_types: false }, after: row => expect(row.restrict_file_types).toBe(false) },
-  { name: "narrowing the file types", question: fileQuestion, prepare: { allowed_file_types: ["pdf", "docx"] }, change: { allowed_file_types: ["pdf"] }, reject: "you can only add file types" },
-  { name: "swapping the file types", question: fileQuestion, change: { allowed_file_types: ["docx"] }, reject: "you can only add file types" },
-  { name: "starting to restrict file types", question: fileQuestion, prepare: { restrict_file_types: false, allowed_file_types: null }, change: { restrict_file_types: true, allowed_file_types: ["pdf"] }, reject: "can't start restricting file types" },
+  { name: "narrowing the file types", question: fileQuestion, prepare: { allowed_file_types: ["pdf", "docx"] }, change: { allowed_file_types: ["pdf"] }, after: row => expect(row.allowed_file_types).toEqual(["pdf"]) },
+  { name: "swapping the file types", question: fileQuestion, change: { allowed_file_types: ["docx"] }, after: row => expect(row.allowed_file_types).toEqual(["docx"]) },
+  { name: "starting to restrict file types", question: fileQuestion, prepare: { restrict_file_types: false, allowed_file_types: null }, change: { restrict_file_types: true, allowed_file_types: ["pdf"] }, after: row => { expect(row.restrict_file_types).toBe(true); expect(row.allowed_file_types).toEqual(["pdf"]); } },
   { name: "appending options", question: year, change: { response_options: ["1", "2", "3", "4"] }, after: row => expect(row.response_options).toEqual(["1", "2", "3", "4"]) },
   { name: "removing an option", question: year, change: { response_options: ["1", "2"] }, reject: "you can only add options" },
   { name: "renaming an option", question: year, change: { response_options: ["1", "2", "three"] }, reject: "you can only add options" },
@@ -599,6 +600,28 @@ describe("submitting with changed questions", () => {
     expect(incomplete?.status).toBe("INCOMPLETE");
     expect(incomplete?.missing_question_ids).toHaveLength(2);
     expect(incomplete?.missing_question_ids).toContain(questions[1].id);
+  }));
+
+  it("holds a draft to a lowered limit, and leaves a submitted answer intact", () => withFixtures(async fixtures => {
+    const { event, questions } = await liveEvent(fixtures, [{ question: "Why?", is_required: true, sort_order: 0 }]);
+    const long = "x".repeat(900);
+    const submitted = await draftFor(fixtures, event.id, { [questions[0].id]: long });
+    const waiting = await draftFor(fixtures, event.id, { [questions[0].id]: long });
+    expect(await submitted.submit()).toMatchObject({ status: "SUBMITTED" });
+
+    // The first submission locked the questions; the limit can still go down.
+    const lowered = await fixtures.supabase.from("event_application_questions").update({ max_char_limit: 700 }).eq("id", questions[0].id);
+    expect(lowered.error).toBeNull();
+
+    expect((await answersOf(fixtures, submitted.id))[questions[0].id]).toBe(long);
+    const { data: stored } = await fixtures.supabase.from("event_applications").select("status").eq("id", submitted.id).single();
+    expect(stored?.status).toBe("submitted");
+
+    // The draft is refused until trimmed, and then goes through.
+    expect(await waiting.submit()).toMatchObject({ status: "INCOMPLETE", missing_question_ids: [questions[0].id] });
+    const trimmed = await fixtures.supabase.from("event_application_responses").update({ response: "x".repeat(700) }).eq("application_id", waiting.id);
+    expect(trimmed.error).toBeNull();
+    expect(await waiting.submit()).toMatchObject({ status: "SUBMITTED", missing_question_ids: [] });
   }));
 
   it("shows applicants only the questions that aren't retired, and admins all of them", () => withFixtures(async fixtures => {
