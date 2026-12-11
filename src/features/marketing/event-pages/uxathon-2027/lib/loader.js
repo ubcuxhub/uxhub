@@ -47,7 +47,7 @@ function swapText(el,text){const old=el.firstElementChild;if(old&&old.textConten
   n.style.position='absolute';n.style.top='0';if(el.dataset.align==='right'){n.style.right='0'}else{n.style.left='0'}
   n.animate([{transform:'translateY(100%)',opacity:0},{transform:'translateY(0%)',opacity:1}],{duration:250,easing:EASE,fill:'forwards'});
   if(old){const a=old.animate([{transform:'translateY(0%)',opacity:1},{transform:'translateY(-100%)',opacity:0}],{duration:250,easing:EASE,fill:'forwards'});a.onfinish=()=>{old.remove();n.style.position='relative'}}}
-let elevV=0,elevAnim=0;function animElev(target,dur){const from=elevV,t0=performance.now();cancelAnimationFrame(elevAnim);(function f(t){const k=clamp((t-t0)/(dur*1000));elevV=from+(target-from)*(1-Math.pow(1-k,2));$('#lElev').textContent=Math.round(elevV).toLocaleString('en-US')+' m';if(k<1)elevAnim=requestAnimationFrame(f)})(t0)}
+let elevV=0,elevAnim=0;function animElev(target,dur){const from=elevV,t0=performance.now();cancelAnimationFrame(elevAnim);(function f(t){const el=$('#lElev');if(!el)return;/* the loader is gone: stop */const k=clamp((t-t0)/(dur*1000));elevV=from+(target-from)*(1-Math.pow(1-k,2));el.textContent=Math.round(elevV).toLocaleString('en-US')+' m';if(k<1)elevAnim=requestAnimationFrame(f)})(t0)}
 const shotOf=i=>L.slides[i%L.slides.length];
 let index=-1;
 function setIndex(k){

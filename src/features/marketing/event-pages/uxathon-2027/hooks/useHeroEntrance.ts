@@ -133,6 +133,22 @@ export function useHeroEntrance(cardRef: RefObject<HTMLElement | null>, stmtRef:
       blurIn(hact, tBelow);
       if (lead) blurIn(lead, tBelow + 110);
 
+      // Every step above runs on animation frames, and a page the browser isn't painting gets
+      // none (a background tab, an occluded preview pane): the hero would wait, invisible, in its
+      // start state. Timers still fire, so well after the entrance should have ended, put
+      // everything at rest. When the springs have finished, this changes nothing.
+      s.after(tBelow + 2500, () => {
+        s.dispose();
+        card.style.translate = "";
+        card.style.filter = "";
+        [pre0, h1, hact, lead, ...ws, ...jl].forEach((el) => {
+          if (!el) return;
+          el.style.opacity = "";
+          el.style.filter = "";
+          el.style.transform = "";
+        });
+      });
+
       return () => {
         cancelAnimationFrame(raf);
         s.dispose();

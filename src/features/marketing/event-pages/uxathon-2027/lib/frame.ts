@@ -28,6 +28,7 @@ type Sub = (f: Frame) => void;
 const subs = new Set<Sub>();
 const fresh = new Set<Sub>();
 let running = false;
+let listening = false;
 let sy = 0;
 let lastT = 0;
 let reduce = false;
@@ -51,7 +52,9 @@ function tick(now: number) {
     if (fresh.delete(fn) && !moved) fn({ ...frame, moved: true });
     else fn(frame);
   });
-  requestAnimationFrame(tick);
+  // Nobody left (the page unmounted): stop, so other pages don't tick. onFrame() restarts it.
+  if (subs.size) requestAnimationFrame(tick);
+  else running = false;
 }
 
 function markLayout() {
@@ -67,9 +70,14 @@ export function onFrame(fn: Sub) {
     reduce = prefersReducedMotion();
     sy = scrollY;
     lastT = performance.now();
+    layoutDirty = true;
     // Page layout changes (images or fonts arriving, resizes) invalidate measured positions.
-    new ResizeObserver(markLayout).observe(document.body);
-    addEventListener("resize", markLayout);
+    // Set up once: a restarted loop reuses them.
+    if (!listening) {
+      listening = true;
+      new ResizeObserver(markLayout).observe(document.body);
+      addEventListener("resize", markLayout);
+    }
     requestAnimationFrame(tick);
   }
   return () => {
