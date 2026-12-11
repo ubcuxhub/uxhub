@@ -176,6 +176,21 @@ export const QUESTIONS: readonly ApplicationQuestion[] = [
     response_options: ["Research", "Visual design", "Prototyping", "Development"],
   },
   {
+    id: "q-figma",
+    question: "How comfortable are you using Figma?",
+    description: null,
+    response_type: "multiple_choice",
+    is_required: true,
+    max_char_limit: null,
+    response_options: [
+      "1 (Little to no experience)",
+      "2",
+      "3",
+      "4",
+      "5 (Very comfortable/Experienced)",
+    ],
+  },
+  {
     id: "q-days",
     question: "Which days can you come?",
     description: null,
@@ -204,6 +219,7 @@ export function answersFor(applicant: Applicant): ApplicationAnswers {
       ? "I ran usability tests for our faculty’s course planner last term and want to try the whole loop, research to prototype, in one weekend.\n\nI’d love a team that includes a developer, so I can learn how my research turns into something people can actually use."
       : `I want to practise working end to end on a real brief with people from other programs. ${applicant.program.split(" · ")[1]} taught me the theory; UXathon is where I’d like to try it under time pressure.`,
     "q-role": featured ? "Research" : ["Visual design", "Prototyping", "Development", "Research"][applicant.name.length % 4],
+    "q-figma": featured ? "2" : ["1 (Little to no experience)", "2", "3", "4", "5 (Very comfortable/Experienced)"][applicant.name.length % 5],
     "q-days": featured ? ["Saturday, Jan 9"] : ["Saturday, Jan 9", "Sunday, Jan 10"],
     "q-resume": featured || applicant.name.length % 2 === 0 ? `${slug}/resume.pdf` : "",
   };

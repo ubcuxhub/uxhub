@@ -1,7 +1,4 @@
-import { Fragment } from "react";
-
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { applicationFileName } from "@/lib/application-response";
 import { formatTimestamp } from "@/lib/date";
 
@@ -20,7 +17,11 @@ interface ApplicationAnswersReadOnlyProps {
   submittedAt?: string | null;
 }
 
-/** A submitted application's answers, as text. Nothing here can be edited. */
+/**
+ * A submitted application's answers, as text. Nothing here can be edited.
+ * Each answer sits in a grey panel under a quieter question, so a reviewer's
+ * eye can run down the answers alone.
+ */
 export function ApplicationAnswersReadOnly({
   questions,
   answers,
@@ -28,27 +29,30 @@ export function ApplicationAnswersReadOnly({
   submittedAt,
 }: ApplicationAnswersReadOnlyProps) {
   return (
-    <>
+    <div className="flex flex-col gap-6">
       {questions.map((question, index) => (
-        <Fragment key={question.id}>
-          {index > 0 ? <Separator className="bg-border-subtle" /> : null}
-          <div id={questionAnchorId(question.id)} className="flex flex-col gap-2">
-            <p className="text-body-medium">
-              <QuestionText number={index + 1} question={question} />
-              {question.retired_at ? (
-                <Badge variant="neutral" className="ml-2 align-middle">
-                  Retired
-                </Badge>
-              ) : null}
-            </p>
-            {question.content_edited_at ? (
-              <p
-                className="w-fit text-small text-muted-foreground"
-                title={`Reworded ${formatTimestamp(question.content_edited_at)}`}
-              >
-                Edited after applications opened
-              </p>
+        <div
+          key={question.id}
+          id={questionAnchorId(question.id)}
+          className="flex max-w-prose flex-col gap-2"
+        >
+          <p className="text-small font-medium text-muted-foreground">
+            <QuestionText number={index + 1} question={question} />
+            {question.retired_at ? (
+              <Badge variant="neutral" className="ml-2 align-middle">
+                Retired
+              </Badge>
             ) : null}
+          </p>
+          {question.content_edited_at ? (
+            <p
+              className="w-fit text-small text-muted-foreground"
+              title={`Reworded ${formatTimestamp(question.content_edited_at)}`}
+            >
+              Edited after applications opened
+            </p>
+          ) : null}
+          <div className="rounded-lg bg-section px-4 py-3">
             <Answer
               notAsked={askedAfter(question, submittedAt)}
               question={question}
@@ -56,9 +60,9 @@ export function ApplicationAnswersReadOnly({
               fileLink={fileLinks[question.id]}
             />
           </div>
-        </Fragment>
+        </div>
       ))}
-    </>
+    </div>
   );
 }
 
@@ -100,6 +104,12 @@ function Answer({
   }
   if (!value?.trim()) return empty;
 
+  const scale = ratingScale(question);
+  if (scale) {
+    const chosen = scale.findIndex((step) => step.option === value);
+    if (chosen !== -1) return <RatingScale scale={scale} chosen={chosen} />;
+  }
+
   if (question.response_type === "file_upload") {
     const name = applicationFileName(value);
     return fileLink ? (
@@ -114,4 +124,57 @@ function Answer({
     );
   }
   return <p className="text-body whitespace-pre-wrap break-words">{value}</p>;
+}
+
+interface ScaleStep {
+  option: string;
+  /** The option's leading number: "1" for "1 (Little to no experience)". */
+  label: string;
+}
+
+/**
+ * A single-choice question whose every option starts with a number ("1 (Little
+ * to no experience)", "2", … "5+") is a rating scale. A bare "2" says nothing
+ * without the scale around it.
+ */
+function ratingScale(question: ApplicationQuestion): ScaleStep[] | null {
+  if (question.response_type !== "multiple_choice" && question.response_type !== "dropdown") {
+    return null;
+  }
+  const options = question.response_options ?? [];
+  if (options.length < 2 || options.length > 10) return null;
+  const steps = options.map((option) => ({
+    option,
+    label: /^\s*(\d+\+?)(?:\s|$)/.exec(option)?.[1],
+  }));
+  return steps.every((step): step is ScaleStep => step.label !== undefined) ? steps : null;
+}
+
+function RatingScale({ scale, chosen }: { scale: ScaleStep[]; chosen: number }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="sr-only">
+        {scale[chosen].label} out of {scale[scale.length - 1].label}
+      </p>
+      <div aria-hidden className="flex gap-1.5">
+        {scale.map((step, index) => (
+          <span
+            key={step.option}
+            className={
+              index === chosen
+                ? "flex size-8 items-center justify-center rounded-md bg-primary text-small font-medium text-primary-foreground"
+                : "flex size-8 items-center justify-center rounded-md border border-border-subtle text-small text-muted-foreground"
+            }
+          >
+            {step.label}
+          </span>
+        ))}
+      </div>
+      {scale[chosen].option !== scale[chosen].label ? (
+        <p aria-hidden className="text-small text-muted-foreground">
+          {scale[chosen].option}
+        </p>
+      ) : null}
+    </div>
+  );
 }
