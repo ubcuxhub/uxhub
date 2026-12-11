@@ -18,7 +18,7 @@ describe("eventBadgeFor", () => {
     [{ kind: "reg-past" }, { status: "past" }],
     [{ kind: "reg-past-attended", ticketId: "t" }, { status: "past" }],
     [{ kind: "app-open", closesAt: null }, { status: "applications_open" }],
-    [{ kind: "app-draft", closesAt: null }, { status: "draft" }],
+    [{ kind: "app-draft", closesAt: null }, { status: "draft", label: "Draft application" }],
     [{ kind: "app-in-review" }, { status: "pending" }],
     [{ kind: "app-waitlisted" }, { status: "waitlisted" }],
     // 06:59 UTC is still Oct 20 in Pacific time.
@@ -56,6 +56,7 @@ describe("timelineBadgeFor", () => {
     });
     expect(timelineBadgeFor({ status: "active" }, { kind: "app-draft", closesAt: null })).toEqual({
       status: "draft",
+      label: "Draft application",
     });
     expect(timelineBadgeFor({ status: "active" }, { kind: "canceled", note: null, ticketId: "t" })).toEqual({
       status: "canceled",
