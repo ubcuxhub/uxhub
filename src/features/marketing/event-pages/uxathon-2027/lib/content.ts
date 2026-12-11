@@ -1,10 +1,7 @@
 // Everything that is still placeholder lives here, so Arthur's real content drops in one place.
 // Don't invent facts: date and venue are not announced.
 
-/** PLACEHOLDER: the real Apply URL is still to come. Every Apply button reads it from here. */
-export const APPLY_URL = "#apply";
-
-export const DEADLINE = "Applications close Dec\u00a026,\u00a02026 at 11:59\u00a0PM\u00a0PT.";
+// The Apply button and the deadline come from the event (see lib/event-data.ts).
 
 /** Sections in page order; drives the nav menu, the breadcrumb and the altitude rail. */
 export const SECTIONS = [
@@ -30,7 +27,7 @@ export const JUDGES = [
 
 /** PLACEHOLDER judge-company logos shown in the hero statement. */
 /** Judges' company logos in the hero, each pre-cropped to fill its circle. */
-export const JUDGE_LOGOS = ["/img/logos/judge-w.png", "/img/logos/judge-tsb.png", "/img/logos/judge-icbc.png"];
+export const JUDGE_LOGOS = ["/events/uxathon-2027/logos/judge-w.png", "/events/uxathon-2027/logos/judge-tsb.png", "/events/uxathon-2027/logos/judge-icbc.png"];
 
 /** PLACEHOLDER mentors. */
 export const MENTOR_ROLES = [

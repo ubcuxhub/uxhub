@@ -29,7 +29,9 @@ type EventMarketingPageLoader = () => Promise<EventMarketingPageModule>;
  * The page follows the slug, so renaming the event's slug in the builder
  * switches it back to the standard page.
  */
-const pages: Record<CustomEventPageSlug, EventMarketingPageLoader> = {};
+const pages: Record<CustomEventPageSlug, EventMarketingPageLoader> = {
+  "uxathon-2027": () => import("./uxathon-2027"),
+};
 
 const loaders: Readonly<Record<string, EventMarketingPageLoader>> = pages;
 

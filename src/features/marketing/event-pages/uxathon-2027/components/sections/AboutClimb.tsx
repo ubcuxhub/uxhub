@@ -5,6 +5,9 @@ import { ApplyButton } from "../ApplyButton";
 import { useClimbReadouts } from "@/features/marketing/event-pages/uxathon-2027/hooks/useClimbReadouts";
 import { useDecodeIn } from "@/features/marketing/event-pages/uxathon-2027/hooks/useDecodeIn";
 import { Photo } from "../Photo";
+import Image from "next/image";
+import type { Deadline } from "@/features/marketing/event-pages/uxathon-2027/lib/event-data";
+import type { PublicEventAction } from "@/features/events/lib/public-event-action";
 
 // From the UXathon 2027 posters. The date, the deadline, the 24 hours and the judges are already
 // in the hero and on the Apply card, so About only adds what's new: how it works and what you gain.
@@ -17,9 +20,9 @@ const EXPECT: [string, string][] = [
 // Event sponsors. Each logo's height evens out how heavy it looks: the long wordmarks are drawn
 // shorter than the stacked Alumni Council mark (equal area, not equal height).
 const SPONSORS: { name: string; src: string; w: number; h: number }[] = [
-  { name: "Lovable", src: "/img/logos/sponsor-lovable.png", w: 880, h: 26 },
-  { name: "UBC Student Alumni Council", src: "/img/logos/sponsor-ubc-sac.png", w: 342, h: 42 },
-  { name: "ElevenLabs", src: "/img/logos/sponsor-elevenlabs.png", w: 1234, h: 22 },
+  { name: "Lovable", src: "/events/uxathon-2027/logos/sponsor-lovable.png", w: 880, h: 26 },
+  { name: "UBC Student Alumni Council", src: "/events/uxathon-2027/logos/sponsor-ubc-sac.png", w: 342, h: 42 },
+  { name: "ElevenLabs", src: "/events/uxathon-2027/logos/sponsor-elevenlabs.png", w: 1234, h: 22 },
 ];
 
 /** A mono label that decodes in: screen readers get the plain text, the moving copy is visual only. */
@@ -232,11 +235,11 @@ export function About() {
 }
 
 /** The Apply card: slides up over About, then the footer. */
-export function Climb() {
+export function Climb({ action, deadline, startDay }: { action: PublicEventAction; deadline: Deadline | null; startDay: string | null }) {
   const ref = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   useScale(ref);
-  useClimbReadouts(stage);
+  useClimbReadouts(stage, deadline?.at ?? null);
 
   // On phones the card is only as tall as its content; it overlaps About by exactly its own height.
   useEffect(() => {
@@ -250,10 +253,9 @@ export function Climb() {
   return (
     <section className="ucta" ref={ref} data-name="Apply" data-alt="3000" data-place="Summit" aria-labelledby="ucta-h">
       <div className="ucta-st" ref={stage}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/img/uxa/summit-1920.webp"
-          srcSet="/img/uxa/summit-1280.webp 1280w, /img/uxa/summit-1920.webp 1920w, /img/uxa/summit-2250.webp 2250w"
+        <Image
+          src="/events/uxathon-2027/summit.webp"
+          fill
           sizes="100vw"
           alt="Footprints in the snow leading up a ridge to the summit at dawn"
           loading="lazy"
@@ -279,14 +281,20 @@ export function Climb() {
           </span>
         </div>
         <div className="cbody">
-          <h2 id="ucta-h">Your climb starts January 9.</h2>
-          <p className="cdead">Applications close December 26, 2026 at 11:59 PM PT.</p>
+          <h2 id="ucta-h">{startDay ? `Your climb starts ${startDay}.` : "Your climb starts here."}</h2>
+          {deadline && (
+            <p className="cdead">
+              {deadline.lead} {deadline.long} at {deadline.time} PT.
+            </p>
+          )}
           <div className="crow">
-            <ApplyButton />
-            <span className="ccount mono" aria-hidden="true">
-              <i className="sq" />
-              <span data-countdown="" />
-            </span>
+            <ApplyButton action={action} />
+            {deadline && (
+              <span className="ccount mono" aria-hidden="true">
+                <i className="sq" />
+                <span data-countdown="" />
+              </span>
+            )}
           </div>
         </div>
       </div>

@@ -4,11 +4,10 @@ import { prefersReducedMotion } from "@/features/marketing/event-pages/uxathon-2
 import { cl } from "@/features/marketing/event-pages/uxathon-2027/lib/spring";
 import { put, scrambled } from "@/features/marketing/event-pages/uxathon-2027/lib/scramble";
 
-/** Applications close Dec 26, 2026 at 11:59 PM PT (PST, UTC-8). */
-const CLOSES = Date.UTC(2026, 11, 27, 7, 59);
 const pad = (n: number) => String(n).padStart(2, "0");
-export function countdown(now: number) {
-  const s = Math.max(0, Math.floor((CLOSES - now) / 1000));
+/** Time left until `closes` (ms): the event's application close. */
+export function countdown(now: number, closes: number) {
+  const s = Math.max(0, Math.floor((closes - now) / 1000));
   if (!s) return "Closed";
   const d = Math.floor(s / 86400);
   return `${d}d ${pad(Math.floor((s % 86400) / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)} left`;
@@ -21,7 +20,7 @@ export function countdown(now: number) {
  * briefly before it lands, and now and then one readout re-rolls. Reduced motion: real values,
  * the countdown still ticks.
  */
-export function useClimbReadouts(root: RefObject<HTMLElement | null>) {
+export function useClimbReadouts(root: RefObject<HTMLElement | null>, closes: number | null) {
   useEffect(() => {
     const st = root.current!;
     const rolls = [...st.querySelectorAll<HTMLElement>("[data-roll]")].map((el, i) => ({
@@ -30,12 +29,14 @@ export function useClimbReadouts(root: RefObject<HTMLElement | null>) {
       at: 0.05 + i * 0.09,
       again: -1, // time of a later re-roll
     }));
-    const clock = st.querySelector<HTMLElement>("[data-countdown]");
+    // no deadline: no countdown (the card drops it)
+    const clock = closes === null ? null : st.querySelector<HTMLElement>("[data-countdown]");
+    const left = (now: number) => (closes === null ? "" : countdown(now, closes));
 
     if (prefersReducedMotion()) {
       rolls.forEach((r) => put(r.el, r.text));
-      const id = setInterval(() => put(clock, countdown(Date.now())), 1000);
-      put(clock, countdown(Date.now()));
+      const id = setInterval(() => put(clock, left(Date.now())), 1000);
+      put(clock, left(Date.now()));
       return () => clearInterval(id);
     }
 
@@ -64,7 +65,7 @@ export function useClimbReadouts(root: RefObject<HTMLElement | null>) {
       }
 
       // the countdown: rolls in like the rest, then each changed digit spins for a moment
-      const real = countdown(Date.now());
+      const real = left(Date.now());
       for (let i = 0; i < real.length; i++) if (real[i] !== shown[i]) settleAt[i] = t + 0.22;
       shown = real;
       const intro = cl((t - 0.5) / 0.9);
@@ -99,5 +100,5 @@ export function useClimbReadouts(root: RefObject<HTMLElement | null>) {
       io.disconnect();
       unsub?.();
     };
-  }, [root]);
+  }, [root, closes]);
 }

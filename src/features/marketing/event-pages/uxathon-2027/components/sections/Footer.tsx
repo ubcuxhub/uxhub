@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { SECTIONS } from "@/features/marketing/event-pages/uxathon-2027/lib/content";
 import { Logo } from "../Logo";
 
@@ -18,6 +19,8 @@ export function Footer() {
                 {s.name}
               </a>
             ))}
+            {/* the way back to the rest of UX Hub */}
+            <Link href="/">UBC UX Hub</Link>
           </nav>
           <p>© 2026 UBC UX Hub.</p>
         </div>

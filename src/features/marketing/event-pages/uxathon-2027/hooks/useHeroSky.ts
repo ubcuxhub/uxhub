@@ -16,7 +16,7 @@ export type HeroSky = {
 const CYCLE = 24;
 const TRAVEL = 0.096;
 const SKY_ASPECT = 2400 / 1375;
-const IMAGE_DIR = "/img/motion";
+const IMAGE_DIR = "/events/uxathon-2027/motion";
 
 export function useHeroSky(layer: RefObject<HTMLDivElement | null>, enabled: boolean) {
   const sky = useRef<HeroSky | null>(null);

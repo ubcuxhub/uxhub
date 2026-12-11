@@ -1,7 +1,11 @@
 /* UXathon 2027 loading animation: a port of the Framer XLoader (whip transition).
    Fires `loader:reveal` on document when the page underneath should start its entrance,
-   and `loader:done` once the loader is removed. */
-(()=>{
+   and `loader:done` once the loader is removed.
+   Ported into UX Hub: it was an IIFE that ran as the page was parsed; here components/Loader.tsx calls
+   playLoader() from an effect, with the event's dates, and calls the function it returns on unmount. */
+/* eslint-disable @typescript-eslint/no-unused-vars, @typescript-eslint/no-unused-expressions -- their script, kept as written */
+/** @param {string} finalDate @returns {() => void} */
+export function playLoader(finalDate){
 const X_PATH="M123.659 0H4.93344C4.93344 0 -6.1668 82.6547 4.93344 121.277C19.3814 171.547 123.659 187.885 123.659 187.885L4.93344 255.122V372H123.659L184.592 255.122L251.808 372H373.046V255.122L251.808 187.885C251.808 187.885 367.433 175.019 373.046 121.277C377.443 79.1757 373.046 0 373.046 0H251.808C251.808 0 232.5 121.277 184.592 121.277C136.685 121.277 123.659 0 123.659 0Z";
 const xmask=`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 375 372'><path d='${X_PATH}' fill='black'/></svg>`)}")`;
 const grain=`url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(#n)'/></svg>")}")`;
@@ -12,8 +16,8 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $=s=>document.querySelector(s);
 
 /* ---------- LOADER: port of the Framer XLoader (whip transition) ---------- */
-const L={slides:[{src:'loader/assets/base.webp',stage:'Base',elev:180,time:'06:10 Sunrise',angle:0},{src:'loader/assets/trail.webp',stage:'Trail',elev:940,time:'08:45 Morning',angle:-50},{src:'loader/assets/ridge.webp',stage:'Ridge',elev:1860,time:'15:20 Afternoon',angle:-6},{src:'loader/assets/summit.webp',stage:'Summit',elev:2678,time:'20:41 Alpenglow',angle:22}],
- final:'loader/assets/final.webp',finalTitle:'UXathon 2027',finalDate:'Jan 9–10, 2027',mistHold:.45,perImage:.38,finalHold:.5,loops:1};
+const L={slides:[{src:'/events/uxathon-2027/loader/base.webp',stage:'Base',elev:180,time:'06:10 Sunrise',angle:0},{src:'/events/uxathon-2027/loader/trail.webp',stage:'Trail',elev:940,time:'08:45 Morning',angle:-50},{src:'/events/uxathon-2027/loader/ridge.webp',stage:'Ridge',elev:1860,time:'15:20 Afternoon',angle:-6},{src:'/events/uxathon-2027/loader/summit.webp',stage:'Summit',elev:2678,time:'20:41 Alpenglow',angle:22}],
+ final:'/events/uxathon-2027/loader/final.webp',finalTitle:'UXathon 2027',finalDate,mistHold:.45,perImage:.38,finalHold:.5,loops:1};
 const EASE='cubic-bezier(0.22,1,0.36,1)';
 const total=L.slides.length*L.loops,topElev=Math.max(...L.slides.map(s=>s.elev));
 const speed=Math.min(.32,L.perImage*.55);
@@ -72,8 +76,8 @@ function exit(){
   g.animate([{transform:'scale(1)'},{transform:'scale(4.2)'}],{duration:700,easing:'cubic-bezier(0.2,0,0.2,1)',fill:'forwards'});
   $('#lBg').animate([{opacity:1},{opacity:0}],{duration:450,delay:300,easing:'ease-in-out',fill:'forwards'});
   const fo=$('#lFocus');let t0=null;fo.style.backdropFilter=fo.style.webkitBackdropFilter='blur(30px)';
-  setTimeout(()=>{(function f(t){if(t0===null)t0=t;const k=clamp((t-t0)/550),v=30*(1-(1-Math.pow(1-k,2.2)));fo.style.backdropFilter=fo.style.webkitBackdropFilter=`blur(${v.toFixed(2)}px)`;if(k<1)requestAnimationFrame(f)})(performance.now())},350);
-  setTimeout(reveal,380);
+  timers.push(setTimeout(()=>{(function f(t){if(t0===null)t0=t;const k=clamp((t-t0)/550),v=30*(1-(1-Math.pow(1-k,2.2)));fo.style.backdropFilter=fo.style.webkitBackdropFilter=`blur(${v.toFixed(2)}px)`;if(k<1)requestAnimationFrame(f)})(performance.now())},350));
+  timers.push(setTimeout(reveal,380));
 }
 function done(){document.documentElement.dataset.loader='done';$('#loader').remove();document.documentElement.style.overflow='';document.dispatchEvent(new CustomEvent('loader:done'))}
 function reveal(){document.documentElement.dataset.loader='revealed';document.dispatchEvent(new CustomEvent('loader:reveal'))}
@@ -85,4 +89,6 @@ else{
   const exitAt=t-L.perImage+L.finalHold;at(exitAt,exit);at(exitAt+1.1,done);
 }
 
-})();
+// Unmounted (a navigation, or React's dev double effect): stop the timers and undo what it set on <html>.
+return ()=>{timers.forEach(clearTimeout);cancelAnimationFrame(elevAnim);const h=document.documentElement;h.style.overflow='';h.style.removeProperty('--xmask');h.style.removeProperty('--grain');delete h.dataset.loader};
+}

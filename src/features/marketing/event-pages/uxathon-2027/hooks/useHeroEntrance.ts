@@ -29,15 +29,17 @@ export function useHeroEntrance(cardRef: RefObject<HTMLElement | null>, stmtRef:
     function run(): (() => void) | undefined {
       const card = cardRef.current!,
         stmt = stmtRef.current!;
+      // the pre-paint start state sits on the page's root, never on <html> (see components/Loader.tsx)
+      const root = card.closest<HTMLElement>(".uxathon-2027") ?? html;
       if (prefersReducedMotion()) {
-        html.classList.remove("entering");
+        root.classList.remove("entering");
         return;
       }
       const s = scheduler();
       const pre0 = stmt.previousElementSibling!.previousElementSibling as HTMLElement; // "UBC UX Hub presents"
       const h1 = stmt.previousElementSibling as HTMLElement;
       const hact = stmt.nextElementSibling as HTMLElement;
-      const lead = hact.nextElementSibling as HTMLElement;
+      const lead = hact.nextElementSibling as HTMLElement | null; // the deadline; absent without one
       const ws = [...stmt.querySelectorAll<HTMLElement>(".w8")];
       const jl = [...stmt.querySelectorAll<HTMLElement>(".jl span")];
 
@@ -45,9 +47,9 @@ export function useHeroEntrance(cardRef: RefObject<HTMLElement | null>, stmtRef:
         w.style.opacity = "0";
         w.style.filter = "blur(8px)";
       });
-      [pre0, h1, hact, lead, ...jl].forEach((el) => (el.style.opacity = "0"));
+      [pre0, h1, hact, lead, ...jl].forEach((el) => el && (el.style.opacity = "0"));
       paintRise(card, 1);
-      html.classList.remove("entering");
+      root.classList.remove("entering");
       markHeroEntrance(); // the nav rolls in after
 
       // text resolves out of a blur, like a camera finding focus
@@ -129,7 +131,7 @@ export function useHeroEntrance(cardRef: RefObject<HTMLElement | null>, stmtRef:
       after.forEach((w, i) => blurIn(w, tAfter + i * WORD));
       const tBelow = tAfter + after.length * WORD + 120;
       blurIn(hact, tBelow);
-      blurIn(lead, tBelow + 110);
+      if (lead) blurIn(lead, tBelow + 110);
 
       return () => {
         cancelAnimationFrame(raf);

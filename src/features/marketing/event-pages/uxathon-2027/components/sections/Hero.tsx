@@ -5,6 +5,8 @@ import { PhotoCard } from "../PhotoCard";
 import { TextLink } from "../TextLink";
 import { useHeroEntrance } from "@/features/marketing/event-pages/uxathon-2027/hooks/useHeroEntrance";
 import { JUDGE_LOGOS } from "@/features/marketing/event-pages/uxathon-2027/lib/content";
+import type { Deadline } from "@/features/marketing/event-pages/uxathon-2027/lib/event-data";
+import type { PublicEventAction } from "@/features/events/lib/public-event-action";
 
 /** Each word in its own span so the entrance can bring them into focus one by one. */
 function Words({ text }: { text: string }) {
@@ -15,7 +17,7 @@ function Words({ text }: { text: string }) {
   );
 }
 
-export function Hero() {
+export function Hero({ action, deadline }: { action: PublicEventAction; deadline: Deadline | null }) {
   const cardRef = useRef<HTMLElement>(null);
   const stmtRef = useRef<HTMLParagraphElement>(null);
   useHeroEntrance(cardRef, stmtRef);
@@ -56,20 +58,22 @@ export function Hero() {
             <Words text=" in 24 hours" />
           </p>
           <div className="hact">
-            <ApplyButton />
+            <ApplyButton action={action} />
             <TextLink href="#about" arrow="↓">
               See what you get
             </TextLink>
           </div>
+          {deadline && (
           <p className="lead">
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <rect x="1.5" y="2.5" width="13" height="12" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
               <path d="M1.5 6.5h13M5 1v3M11 1v3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
             </svg>
             <span>
-              Applications close <b>Dec 26, 2026</b> <span className="t">at 11:59 PM PT</span>
+              {deadline.lead} <b>{deadline.short}</b> <span className="t">at {deadline.time} PT</span>
             </span>
           </p>
+          )}
         </div>
       </PhotoCard>
     </section>
