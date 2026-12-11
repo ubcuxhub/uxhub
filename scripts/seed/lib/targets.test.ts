@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   isLocalHost,
+  parseDataset,
+  parseStage,
   parseTarget,
+  resolveDatasetSelection,
   resolveTarget,
   TARGET_POLICIES,
 } from "./targets.ts";
@@ -141,5 +144,43 @@ describe("target policies", () => {
       workingDrafts: false,
       claimsByKey: false,
     });
+  });
+});
+
+describe("dataset flags", () => {
+  it("accepts the known datasets and stages", () => {
+    expect(parseDataset("default")).toBe("default");
+    expect(parseDataset("tutorials")).toBe("tutorials");
+    expect(parseStage("1")).toBe(1);
+    expect(parseStage("9")).toBe(9);
+  });
+
+  it("rejects anything else with the supported list", () => {
+    expect(() => parseDataset("demo")).toThrow(
+      'Unknown --dataset "demo". Supported: default, tutorials'
+    );
+    for (const value of ["0", "10", "", "2.5", "five"]) {
+      expect(() => parseStage(value)).toThrow(/Unknown --stage .*Supported: 1, 2, 3, 4, 5, 6, 7, 8, 9/);
+    }
+  });
+
+  it("defaults to the default dataset, and tutorials to stage 1", () => {
+    expect(resolveDatasetSelection("default", null, "local")).toEqual({ dataset: "default", stage: null });
+    expect(resolveDatasetSelection("tutorials", null, "local")).toEqual({ dataset: "tutorials", stage: 1 });
+    expect(resolveDatasetSelection("tutorials", 5, "local")).toEqual({ dataset: "tutorials", stage: 5 });
+  });
+
+  it("refuses a stage without the tutorial dataset", () => {
+    expect(() => resolveDatasetSelection("default", 3, "local")).toThrow(
+      "--stage is only available with --dataset=tutorials"
+    );
+  });
+
+  it("refuses the tutorial dataset on prod", () => {
+    expect(() => resolveDatasetSelection("tutorials", null, "prod")).toThrow(
+      "--dataset=tutorials is not available with --target=prod"
+    );
+    expect(() => resolveDatasetSelection("tutorials", 7, "prod")).toThrow(/target=prod/);
+    expect(resolveDatasetSelection("default", null, "prod")).toEqual({ dataset: "default", stage: null });
   });
 });

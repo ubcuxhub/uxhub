@@ -170,3 +170,58 @@ export function resolveTarget(
 
   return { target, url, secretKey, policy: TARGET_POLICIES[target] };
 }
+
+/**
+ * Which data the seed writes. `default` is the everyday development dataset
+ * (`data/*.ts`); `tutorials` is the filming dataset (`data/tutorials/`), at a
+ * stage: the state just before tutorial video N. The two never share a
+ * database: switch by resetting (`pnpm supabase:local [--tutorials[=N]]`).
+ */
+export type SeedDatasetName = "default" | "tutorials";
+
+export const SEED_DATASETS: SeedDatasetName[] = ["default", "tutorials"];
+
+/** Tutorial stages, one per video: stage N is the state just before video N. */
+export const TUTORIAL_STAGES = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+
+export type TutorialStage = (typeof TUTORIAL_STAGES)[number];
+
+export function parseDataset(value: string): SeedDatasetName {
+  if (value === "default" || value === "tutorials") return value;
+
+  throw new Error(
+    `Unknown --dataset "${value}". Supported: ${SEED_DATASETS.join(", ")}`
+  );
+}
+
+export function parseStage(value: string): TutorialStage {
+  const stage = TUTORIAL_STAGES.find((candidate) => String(candidate) === value);
+  if (stage !== undefined) return stage;
+
+  throw new Error(
+    `Unknown --stage "${value}". Supported: ${TUTORIAL_STAGES.join(", ")}`
+  );
+}
+
+/**
+ * Checks the dataset flags against each other and the target, and fills in
+ * the stage. `--stage` belongs to the tutorial dataset only, and the tutorial
+ * dataset is local only: its accounts share a known password and its events
+ * are filming props, so `--target=prod` is refused outright.
+ */
+export function resolveDatasetSelection(
+  dataset: SeedDatasetName,
+  stage: TutorialStage | null,
+  target: SeedTarget
+): { dataset: SeedDatasetName; stage: TutorialStage | null } {
+  if (dataset !== "tutorials" && stage !== null) {
+    throw new Error("--stage is only available with --dataset=tutorials.");
+  }
+  if (dataset === "tutorials" && target !== "local") {
+    throw new Error(
+      `--dataset=tutorials is not available with --target=${target}.\n` +
+        "  The tutorial dataset is for filming against a local Supabase only."
+    );
+  }
+  return { dataset, stage: dataset === "tutorials" ? (stage ?? 1) : null };
+}

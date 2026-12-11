@@ -122,6 +122,12 @@ export interface SeedEvent {
     TablesInsert<"event_application_questions">,
     "event_id"
   >[];
+  /**
+   * "off" turns the builder's "Release decisions on" switch off, so an
+   * applicant sees a decision as soon as it is made. Left out, decisions
+   * release an hour after applications close.
+   */
+  decisionRelease?: "off";
 }
 
 /**

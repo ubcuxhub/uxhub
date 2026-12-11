@@ -30,14 +30,18 @@ pnpm test:rls
 pnpm test:integration
 pnpm seed
 pnpm supabase:local
+pnpm supabase:local --tutorials=<1-9>
 pnpm types:supabase
 pnpm email:templates
 pnpm payment-smoke
 ```
 
 `pnpm supabase:local` rebuilds the local database from scratch and seeds it (see
-`supabase/README.md`). `pnpm payment-smoke` manages the production payment
-smoke-test tier (see `scripts/seed/README.md`).
+`supabase/README.md`). With `--tutorials[=<stage>]` it seeds the tutorial
+filming dataset instead, at the state just before that video
+(`docs/tutorial-filming.md`); the two datasets never share a database.
+`pnpm payment-smoke` manages the production payment smoke-test tier (see
+`scripts/seed/README.md`).
 
 `pnpm test:integration` runs the Vitest integration suite
 (`*.integration.test.ts`) against the local Supabase, reading its credentials

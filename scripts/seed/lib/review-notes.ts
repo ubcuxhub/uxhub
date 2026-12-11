@@ -1,6 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { FORMER_REVIEWER, type SeedReviewNote } from "../data/review-notes.ts";
+
+/** A deleted account's profile that authored notes ("Deleted user"). */
+export interface FormerReviewer {
+  email: string;
+  first_name: string;
+  last_name: string;
+  role_access: "basic";
+}
 import type { SeedUser } from "../data/users.ts";
 import { afterTimestamp } from "../data/users.ts";
 import { planPrune } from "./prune.ts";
@@ -33,11 +41,13 @@ export interface ResolvedReviewNote {
  * anything is written: the application must exist past draft (admins never see
  * drafts, and the database refuses notes on them), the author must be an admin
  * login fixture or the former reviewer, and nothing may be dated after `now`.
+ * `formerReviewerEmail` is the dataset's former reviewer, null for none.
  */
 export function resolveSeedReviewNotes(
   notes: readonly SeedReviewNote[],
   users: readonly SeedUser[],
-  now: Date
+  now: Date,
+  formerReviewerEmail: string | null = FORMER_REVIEWER.email
 ): ResolvedReviewNote[] {
   const usersByEmail = new Map(users.map((user) => [user.email, user]));
 
@@ -53,7 +63,7 @@ export function resolveSeedReviewNotes(
       throw new Error(`${label}: notes can't go on a draft`);
     }
 
-    if (note.authorEmail !== FORMER_REVIEWER.email) {
+    if (formerReviewerEmail === null || note.authorEmail !== formerReviewerEmail) {
       const author = usersByEmail.get(note.authorEmail);
       const role = author?.profile.role_access;
       if (!author || author.password === null || (role !== "admin" && role !== "manager")) {
@@ -139,21 +149,22 @@ async function deleteNotes(supabase: SupabaseClient, ids: string[], label: strin
  */
 async function reconcileFormerReviewer(
   supabase: SupabaseClient,
+  formerReviewer: FormerReviewer,
   dryRun: boolean
 ): Promise<{ id: string | null; counts: Counts }> {
   const counts = emptyCounts();
   const { data, error } = await supabase
     .from(TABLE.userInfo)
     .select("id, deleted_at")
-    .eq("email", FORMER_REVIEWER.email)
+    .eq("email", formerReviewer.email)
     .maybeSingle();
   if (error) throw new Error(`Reading the former reviewer failed: ${error.message}`);
 
   const shape = {
     auth_user_id: null,
-    first_name: FORMER_REVIEWER.first_name,
-    last_name: FORMER_REVIEWER.last_name,
-    role_access: FORMER_REVIEWER.role_access,
+    first_name: formerReviewer.first_name,
+    last_name: formerReviewer.last_name,
+    role_access: formerReviewer.role_access,
   };
 
   if (data) {
@@ -175,7 +186,7 @@ async function reconcileFormerReviewer(
 
   const { data: created, error: insertError } = await supabase
     .from(TABLE.userInfo)
-    .insert({ ...shape, email: FORMER_REVIEWER.email, deleted_at: new Date().toISOString() })
+    .insert({ ...shape, email: formerReviewer.email, deleted_at: new Date().toISOString() })
     .select("id")
     .single();
   if (insertError) {
@@ -193,19 +204,22 @@ async function reconcileFormerReviewer(
  * an edit and the seed has to write it as given. With `prune`, notes a fixture
  * wrote that the data doesn't describe, such as one posted through the review
  * page, are deleted, as a fixture's purchases are. Notes by any other account
- * are never touched.
+ * are never touched. A dataset without a former reviewer (`formerReviewer`
+ * null) writes no such profile.
  */
 export async function reconcileReviewNotes(
   supabase: SupabaseClient,
   notes: readonly ResolvedReviewNote[],
   profileIds: Map<string, string>,
-  options: { dryRun: boolean; prune: boolean }
+  options: { dryRun: boolean; prune: boolean; formerReviewer: FormerReviewer | null }
 ): Promise<{ profile: Counts; notes: Counts }> {
-  const former = await reconcileFormerReviewer(supabase, options.dryRun);
+  const former = options.formerReviewer
+    ? await reconcileFormerReviewer(supabase, options.formerReviewer, options.dryRun)
+    : { id: null, counts: emptyCounts() };
   const counts = emptyCounts();
 
   const authorIdOf = (email: string) =>
-    email === FORMER_REVIEWER.email ? former.id : profileIds.get(email) ?? null;
+    email === options.formerReviewer?.email ? former.id : profileIds.get(email) ?? null;
 
   // The applications the notes sit on, by applicant and event.
   const slugs = [...new Set(notes.map((note) => note.eventSlug))];

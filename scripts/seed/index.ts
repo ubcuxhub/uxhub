@@ -6,6 +6,13 @@
  *   pnpm seed --target=prod        # prod: add and refresh demo events, never delete
  *   pnpm seed --dry-run            # print the plan, write nothing
  *   pnpm seed --only=events        # storage | memberships | events | users
+ *   pnpm seed --dataset=tutorials --stage=5   # the tutorial filming dataset
+ *
+ * The data comes from a dataset (`datasets.ts`): `default`, the everyday
+ * fixtures in `data/`, or `tutorials`, the filming dataset in
+ * `data/tutorials/` at a stage. The reconcile below never reads `data/`
+ * directly, and a run stops before writing when the database holds the other
+ * dataset's accounts.
  *
  * Safe to run repeatedly against either target: rows are matched on their
  * natural key (slug for events and membership tiers, name/question for
@@ -55,18 +62,17 @@ import {
   uploadSeedImages,
   listSeedImageFiles,
 } from "./lib/images.ts";
-import { membershipTypes } from "./data/membership-types.ts";
-import { buildSeedEvents, type SeedEvent } from "./data/events.ts";
-import { buildSeedWorkingDrafts, type SeedWorkingDraft } from "./data/drafts.ts";
+import type { SeedEvent } from "./data/events.ts";
+import type { SeedWorkingDraft } from "./data/drafts.ts";
 import { reconcileWorkingDrafts } from "./lib/working-drafts.ts";
-import { seedTeams } from "./data/teams.ts";
+import type { SeedTeam } from "./data/teams.ts";
 import { dateString } from "./lib/relative-dates.ts";
+import type { SeedUser } from "./data/users.ts";
 import {
-  buildSeedUsers,
-  RETIRED_FIXTURE_EMAILS,
-  type SeedUser,
-} from "./data/users.ts";
-import { buildSeedCrowd } from "./data/crowd.ts";
+  assertDatasetMatchesDatabase,
+  loadDataset,
+  type SeedDataset,
+} from "./datasets.ts";
 import {
   pruneCrowdProfiles,
   pruneUserFixtures,
@@ -76,13 +82,17 @@ import {
 import { seedDateLocation, prepareBuilderDateSettings, reconcileBuilderSettings } from "./lib/builder-settings.ts";
 import { prepareLegacySeedPricing, validateSeedEvents } from "./lib/event-model.ts";
 import { validateUserFixtures } from "./lib/user-fixtures.ts";
-import { seedReviewNotes } from "./data/review-notes.ts";
 import { reconcileReviewNotes, resolveSeedReviewNotes } from "./lib/review-notes.ts";
 import {
+  parseDataset,
+  parseStage,
   parseTarget,
+  resolveDatasetSelection,
   resolveTarget,
+  type SeedDatasetName,
   type SeedTarget,
   type TargetPolicy,
+  type TutorialStage,
 } from "./lib/targets.ts";
 
 /**
@@ -135,6 +145,9 @@ const TABLE = {
 interface Options extends ReconcileOptions {
   only: Set<string>;
   target: SeedTarget;
+  dataset: SeedDatasetName;
+  /** The tutorial stage; null for the default dataset. */
+  stage: TutorialStage | null;
 }
 
 const TARGETS = ["storage", "memberships", "events", "users"] as const;
@@ -144,6 +157,8 @@ function parseArgs(argv: string[]): Options {
   let dryRun = false;
   let prune = true;
   let target: SeedTarget = "local";
+  let dataset: SeedDatasetName = "default";
+  let stage: TutorialStage | null = null;
 
   for (const arg of argv) {
     // pnpm 10 forwards the `--` separator through to the script rather than
@@ -153,6 +168,10 @@ function parseArgs(argv: string[]): Options {
     else if (arg === "--no-prune") prune = false;
     else if (arg.startsWith("--target=")) {
       target = parseTarget(arg.slice("--target=".length).trim());
+    } else if (arg.startsWith("--dataset=")) {
+      dataset = parseDataset(arg.slice("--dataset=".length).trim());
+    } else if (arg.startsWith("--stage=")) {
+      stage = parseStage(arg.slice("--stage=".length).trim());
     } else if (arg.startsWith("--only=")) {
       for (const part of arg.slice("--only=".length).split(",")) {
         const trimmed = part.trim();
@@ -160,7 +179,7 @@ function parseArgs(argv: string[]): Options {
       }
     } else {
       throw new Error(
-        `Unknown argument "${arg}". Supported: --target=, --only=, --dry-run, --no-prune`
+        `Unknown argument "${arg}". Supported: --target=, --dataset=, --stage=, --only=, --dry-run, --no-prune`
       );
     }
   }
@@ -174,7 +193,7 @@ function parseArgs(argv: string[]): Options {
     }
   }
 
-  return { only, dryRun, prune, target };
+  return { only, dryRun, prune, target, ...resolveDatasetSelection(dataset, stage, target) };
 }
 
 function shouldRun(options: Options, target: string): boolean {
@@ -287,6 +306,7 @@ function formatPruned(label: string, pruned: number): string | null {
  */
 async function prunePass(
   supabase: SupabaseClient,
+  dataset: SeedDataset,
   seedEvents: SeedEvent[],
   draftSlugs: string[],
   imageKeys: string[],
@@ -322,7 +342,7 @@ async function prunePass(
       .map((user) => user.email);
     const line = formatPruned(
       "Crowd accounts",
-      await pruneCrowdProfiles(supabase, crowdEmails, { dryRun: options.dryRun })
+      await pruneCrowdProfiles(supabase, crowdEmails, dataset.crowd, { dryRun: options.dryRun })
     );
     if (line) lines.push(line);
   }
@@ -346,7 +366,10 @@ async function prunePass(
     // anyway; they are checked too so a dry run reports the same thing.
     const ownedProfileIds =
       plan.remove.length > 0
-        ? await fetchSeedOwnedProfileIds(supabase, seedUsers, RETIRED_FIXTURE_EMAILS)
+        ? await fetchSeedOwnedProfileIds(supabase, seedUsers, dataset.retiredFixtureEmails, {
+            crowd: dataset.crowd,
+            formerReviewerEmail: dataset.formerReviewer?.email ?? null,
+          })
         : [];
     const holders = await findEventHolders(
       supabase,
@@ -454,7 +477,7 @@ async function prunePass(
     const plan = planPrune(
       (data ?? []) as { id: string; slug: string | null }[],
       (row) => row.slug,
-      membershipTypes.map((tier) => tier.slug)
+      dataset.membershipTypes.map((tier) => tier.slug)
     );
 
     let pruned = 0;
@@ -782,12 +805,14 @@ async function reconcileAgenda(
 }
 
 /**
- * The fixture teams in `data/teams.ts`, made and joined through create_team
- * and join_team so they obey the same rules as a student's. A run also undoes
- * team changes fixtures made through the app, as it undoes their purchases.
+ * The dataset's fixture teams (`data/teams.ts` by default), made and joined
+ * through create_team and join_team so they obey the same rules as a
+ * student's. A run also undoes team changes fixtures made through the app, as
+ * it undoes their purchases.
  */
 async function reconcileTeams(
   supabase: SupabaseClient,
+  seedTeams: readonly SeedTeam[],
   profileIds: Map<string, string>,
   options: Options
 ): Promise<Counts> {
@@ -949,19 +974,22 @@ async function reconcileTeams(
 
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
+  const dataset = loadDataset(options.dataset, options.stage);
   const seedNow = new Date();
-  const seedEvents = buildSeedEvents(seedNow);
+  const seedEvents = dataset.buildEvents(seedNow);
   // Login fixtures, then the crowd: profile-only accounts for volume.
-  const seedUsers = [
-    ...buildSeedUsers(seedEvents, seedNow),
-    ...buildSeedCrowd(seedEvents, seedNow),
-  ];
+  const seedUsers = dataset.buildUsers(seedEvents, seedNow);
   validateSeedEvents(seedEvents);
-  validateUserFixtures(seedUsers, seedEvents, membershipTypes, seedNow);
-  const reviewNotes = resolveSeedReviewNotes(seedReviewNotes, seedUsers, seedNow);
+  validateUserFixtures(seedUsers, seedEvents, dataset.membershipTypes, seedNow, dataset.crowd);
+  const reviewNotes = resolveSeedReviewNotes(
+    dataset.reviewNotes,
+    seedUsers,
+    seedNow,
+    dataset.formerReviewer?.email ?? null
+  );
 
   const { url, secretKey, policy } = resolveTarget(options.target, process.env);
-  const workingDrafts = policy.workingDrafts ? buildSeedWorkingDrafts(seedNow) : [];
+  const workingDrafts = policy.workingDrafts ? dataset.buildWorkingDrafts(seedNow) : [];
   const images = imageKeysOf(seedEvents, workingDrafts);
   const imageKeys = [...new Set(images.map((image) => image.key))];
   await assertImageKeysExist(images);
@@ -1006,6 +1034,10 @@ async function main(): Promise<void> {
     }
   }
 
+  if (dataset.notice) {
+    notices.push(dataset.notice);
+  }
+
   if (options.dryRun) {
     notices.push("Dry run — no writes will be made.");
   }
@@ -1017,6 +1049,10 @@ async function main(): Promise<void> {
   const supabase = createClient(url, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  // Before anything is written: the database must not hold another dataset.
+  // Prod never gets accounts, so there is nothing there to mix up.
+  if (policy.users) await assertDatasetMatchesDatabase(supabase, dataset);
 
   const summary: string[] = [];
 
@@ -1066,7 +1102,7 @@ async function main(): Promise<void> {
     const { counts } = await upsertBySlug(
       supabase,
       TABLE.membershipTypes,
-      membershipTypes.map((tier) => ({ ...tier, slug: tier.slug })),
+      dataset.membershipTypes.map((tier) => ({ ...tier, slug: tier.slug })),
       options
     );
     summary.push(format("Membership tiers", counts));
@@ -1203,7 +1239,7 @@ async function main(): Promise<void> {
     if (options.prune) {
       const retired = await removeRetiredFixtures(
         supabase,
-        RETIRED_FIXTURE_EMAILS,
+        dataset.retiredFixtureEmails,
         options
       );
       if (retired > 0) {
@@ -1227,19 +1263,21 @@ async function main(): Promise<void> {
     summary.push(format("Application responses", userSummary.responses));
     summary.push(format("Application files", userSummary.files));
     summary.push(format("Check-ins", userSummary.checkIns));
-    summary.push(format("Teams", await reconcileTeams(supabase, profileIds, options)));
+    summary.push(format("Teams", await reconcileTeams(supabase, dataset.teams, profileIds, options)));
 
     const notes = await reconcileReviewNotes(supabase, reviewNotes, profileIds, {
       dryRun: options.dryRun,
       prune: options.prune,
+      formerReviewer: dataset.formerReviewer,
     });
-    summary.push(format("Former reviewer profile", notes.profile));
+    if (dataset.formerReviewer) summary.push(format("Former reviewer profile", notes.profile));
     summary.push(format("Reviewer notes", notes.notes));
   }
 
   if (options.prune) {
     const pruned = await prunePass(
       supabase,
+      dataset,
       seedEvents,
       workingDrafts.map((draft) => draft.slug),
       imageKeys,
