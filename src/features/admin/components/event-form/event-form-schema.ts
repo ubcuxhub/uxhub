@@ -227,6 +227,11 @@ export function questionsFromRows(
     is_required: question.is_required,
     max_char_limit: question.max_char_limit ?? "",
     response_options: question.response_options ?? [],
+    retired_at: question.retired_at,
+    content_edited_at: question.content_edited_at,
+    restrict_file_types: question.restrict_file_types,
+    allowed_file_types: question.allowed_file_types,
+    max_file_size_bytes: question.max_file_size_bytes,
   }));
 }
 
@@ -403,10 +408,37 @@ const isChoiceType = (response: ApplicationQuestionTemplate["response"]) =>
  * fixed rule (one PDF, at most 5 MB), which the save applies regardless.
  */
 export function toApplicationQuestionInputs(
-  applicationTemplate: ApplicationQuestionTemplate[]
+  applicationTemplate: ApplicationQuestionTemplate[],
+  { applicationsOpen = false }: { applicationsOpen?: boolean } = {}
 ): ApplicationQuestionInput[] {
   return applicationTemplate.map((question, sortOrder) => {
     const isFile = question.response === ResponseType.file_upload;
+    // Once applications are open, a saved file question keeps the file
+    // settings it has (the save refuses to narrow them) and a question can be
+    // retired. Before that, a file question is always one PDF of at most 5 MB.
+    if (applicationsOpen) {
+      const stored = Boolean(question.id) && question.restrict_file_types !== undefined;
+      return {
+        id: question.id ?? null,
+        question: question.question,
+        description: question.description || null,
+        response_type: question.response,
+        is_required: question.is_required,
+        sort_order: sortOrder,
+        max_char_limit: isTextType(question.response)
+          ? question.max_char_limit === ""
+            ? null
+            : question.max_char_limit
+          : null,
+        response_options: isChoiceType(question.response)
+          ? question.response_options || []
+          : null,
+        restrict_file_types: stored ? question.restrict_file_types : isFile,
+        allowed_file_types: stored ? question.allowed_file_types : isFile ? ["pdf"] : null,
+        max_file_size_bytes: stored ? question.max_file_size_bytes : isFile ? APPLICATION_FILE_MAX_BYTES : null,
+        retired_at: question.retired_at ?? null,
+      };
+    }
     return {
       id: question.id ?? null,
       question: question.question,

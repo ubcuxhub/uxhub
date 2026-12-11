@@ -33,7 +33,7 @@ describe("staff-only event working documents", () => {
     const changedSession = await fixtures.supabase.rpc("save_admin_event_builder", { ...input, p_event: { name: "Must roll back" }, p_check_in_sessions: [] });
     expect(changedSession.error?.message).toMatch(/cannot be removed/);
     const changedQuestion = await fixtures.supabase.rpc("save_admin_event_builder", { ...input, p_event: { name: "Must also roll back" }, p_application_questions: [{ ...question, response_type: "long_text" }] });
-    expect(changedQuestion.error?.message).toMatch(/first submitted application/);
+    expect(changedQuestion.error?.message).toMatch(/response type cannot change/);
     expect((await fetchEventById(fixtures.supabase, event.id))?.name).toBe("Updated content");
     expect((await fixtures.supabase.from("check_in_sessions").select().eq("event_id", event.id)).data).toEqual([session]);
     expect((await fixtures.supabase.from("event_application_questions").select().eq("event_id", event.id)).data).toEqual([question]);

@@ -270,6 +270,7 @@ export function ApplicationReviewClient({
                 questions={questions}
                 answers={answers}
                 fileLinks={fileLinks}
+                submittedAt={application.submitted_at}
               />
             )}
           </CardContent>

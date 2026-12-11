@@ -227,6 +227,26 @@ describe("application question payload", () => {
     });
   });
 
+  it("sends edits, stored file settings and retirement once applications are open", () => {
+    const inputs = toApplicationQuestionInputs(
+      [
+        question({ id: "q1", question: "Reworded", max_char_limit: 400, retired_at: "2026-12-01T00:00:00Z" }),
+        question({ id: "q2", response: "file_upload", restrict_file_types: true, allowed_file_types: ["pdf", "docx"], max_file_size_bytes: 9_000_000 }),
+        question({ question: "New", response: "file_upload" }),
+      ],
+      { applicationsOpen: true }
+    );
+
+    expect(inputs[0]).toMatchObject({ id: "q1", question: "Reworded", max_char_limit: 400, retired_at: "2026-12-01T00:00:00Z" });
+    expect(inputs[1]).toMatchObject({ restrict_file_types: true, allowed_file_types: ["pdf", "docx"], max_file_size_bytes: 9_000_000, retired_at: null });
+    expect(inputs[2]).toMatchObject({ id: null, allowed_file_types: ["pdf"], max_file_size_bytes: 5 * 1024 * 1024 });
+  });
+
+  it("sends no retirement before applications are open", () => {
+    const [input] = toApplicationQuestionInputs([question({ id: "q1", retired_at: "2026-12-01T00:00:00Z" })]);
+    expect("retired_at" in input).toBe(false);
+  });
+
   it("keeps type-specific settings to the types they apply to", () => {
     const [text, choice] = toApplicationQuestionInputs([
       question({ response: "short_text", max_char_limit: "" }),

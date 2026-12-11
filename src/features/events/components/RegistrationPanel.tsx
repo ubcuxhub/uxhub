@@ -22,7 +22,7 @@ import { formatEventDateLabel, pacificDate } from "@/lib/date";
 import { createClient } from "@/lib/supabase/server";
 import type { EventLinkRow, EventRow, EventTicketRow, PurchaseRow, UserInfoRow } from "@/lib/supabase/models";
 import {
-  fetchApplicationQuestions,
+  fetchActiveApplicationQuestions,
   fetchApplicationResponses,
   fetchUserEventApplication,
 } from "@/lib/supabase-helpers/event-applications";
@@ -303,7 +303,7 @@ async function loadDraftProgress(
   userId: string
 ): Promise<PanelContext["draftProgress"]> {
   const [questions, application] = await Promise.all([
-    fetchApplicationQuestions(supabase, eventId),
+    fetchActiveApplicationQuestions(supabase, eventId),
     fetchUserEventApplication(supabase, eventId, userId),
   ]);
   if (!application) return null;

@@ -426,6 +426,7 @@ export type Database = {
       event_application_questions: {
         Row: {
           allowed_file_types: string[] | null
+          content_edited_at: string | null
           created_at: string | null
           description: string | null
           event_id: string
@@ -437,12 +438,14 @@ export type Database = {
           response_options: string[] | null
           response_type: Database["public"]["Enums"]["response_type"]
           restrict_file_types: boolean
+          retired_at: string | null
           sort_order: number
           updated_at: string | null
         }
         ComputedFields: never
         Insert: {
           allowed_file_types?: string[] | null
+          content_edited_at?: string | null
           created_at?: string | null
           description?: string | null
           event_id: string
@@ -454,11 +457,13 @@ export type Database = {
           response_options?: string[] | null
           response_type: Database["public"]["Enums"]["response_type"]
           restrict_file_types?: boolean
+          retired_at?: string | null
           sort_order?: number
           updated_at?: string | null
         }
         Update: {
           allowed_file_types?: string[] | null
+          content_edited_at?: string | null
           created_at?: string | null
           description?: string | null
           event_id?: string
@@ -470,6 +475,7 @@ export type Database = {
           response_options?: string[] | null
           response_type?: Database["public"]["Enums"]["response_type"]
           restrict_file_types?: boolean
+          retired_at?: string | null
           sort_order?: number
           updated_at?: string | null
         }

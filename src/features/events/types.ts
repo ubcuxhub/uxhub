@@ -21,6 +21,20 @@ export interface ApplicationQuestionTemplate {
   is_required: boolean;
   max_char_limit: number | "";
   response_options: string[];
+  /**
+   * When the question was retired: hidden from applicants, still shown in
+   * review. Set to a time to retire it; the save stamps the real time.
+   */
+  retired_at?: string | null;
+  /** When its wording last changed after applications opened (read-only). */
+  content_edited_at?: string | null;
+  /**
+   * The stored file settings, which the builder doesn't edit but sends back
+   * once applications are open so that a save can't narrow them.
+   */
+  restrict_file_types?: boolean;
+  allowed_file_types?: string[] | null;
+  max_file_size_bytes?: number | null;
 }
 
 /**

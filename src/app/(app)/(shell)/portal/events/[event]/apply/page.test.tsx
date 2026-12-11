@@ -12,7 +12,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
 vi.mock("@/lib/supabase-helpers/events", () => ({ fetchEventBySlug: mocks.event }));
 vi.mock("@/lib/supabase-helpers/application-files", () => ({ createApplicationFileUrl: vi.fn() }));
 vi.mock("@/lib/supabase-helpers/event-applications", () => ({
-  fetchApplicationQuestions: async () => [],
+  fetchActiveApplicationQuestions: async () => [],
   fetchApplicationResponses: async () => [],
   fetchUserEventApplication: mocks.application,
 }));

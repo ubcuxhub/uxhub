@@ -36,7 +36,7 @@ describe("seed conversion with real pricing and durable question guards", () => 
     expect((await db.from("event_applications").select("id").eq("event_id", event.id)).data).toEqual([{ id: application.data.id }]);
     await reconcileBuilderSettings(db, event.id, { ...seed, applicationQuestions: [{ question: "Why join?", response_type: "short_text", is_required: true }] });
     expect((await db.from("event_application_settings").select("questions_locked_at").eq("event_id", event.id).single()).data).toEqual(marker.data);
-    expect((await db.from("event_application_questions").update({ question: "Changed" }).eq("id", question.data.id)).error?.message).toMatch(/locked/);
+    expect((await db.from("event_application_questions").delete().eq("id", question.data.id)).error?.message).toMatch(/can't be deleted/);
     expect(await prepareLegacySeedPricing(db, [seed], [fixture], options)).toBe(0);
   }));
 

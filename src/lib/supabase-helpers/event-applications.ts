@@ -47,6 +47,26 @@ export async function fetchApplicationQuestions(
   return data ?? [];
 }
 
+/**
+ * The questions an applicant is asked: an event's questions without the retired
+ * ones. Admins read them all through `fetchApplicationQuestions`, since review
+ * still shows a retired question beside the answers it already has.
+ */
+export async function fetchActiveApplicationQuestions(
+  supabase: DbClient,
+  eventId: string
+): Promise<EventApplicationQuestionRow[]> {
+  const { data, error } = await supabase
+    .from(TABLES.eventApplicationQuestions)
+    .select("*")
+    .eq("event_id", eventId)
+    .is("retired_at", null)
+    .order("sort_order", { ascending: true });
+
+  if (error) throw error;
+  return data ?? [];
+}
+
 /** Narrows an application to one its applicant has submitted. */
 export function isSubmittedApplication(
   application: EventApplicationRow

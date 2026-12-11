@@ -10,7 +10,7 @@ import { errorFields, log } from "@/lib/log";
 import { createClient } from "@/lib/supabase/server";
 import {
   createDraftApplication,
-  fetchApplicationQuestions,
+  fetchActiveApplicationQuestions,
   fetchUserEventApplication,
   submitEventApplication,
   upsertApplicationResponses,
@@ -111,7 +111,7 @@ async function loadContext(
   const supabase = await createClient();
   const event = await fetchEventById(supabase, eventId);
   if (!event?.requires_application) return refuse("not_accepting");
-  const questions = await fetchApplicationQuestions(supabase, event.id);
+  const questions = await fetchActiveApplicationQuestions(supabase, event.id);
   return { ok: true, context: { user, supabase, event, questions } };
 }
 

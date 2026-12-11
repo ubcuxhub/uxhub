@@ -236,6 +236,9 @@ export function useEventForm({
     resetSuccessMessage,
     startingQuestions
   );
+  // The questions as last saved: once applications are open, what a question
+  // may change to depends on what it is now (a limit can only go up).
+  const [savedQuestions, setSavedQuestions] = useState(startingQuestions);
   const recoveredLegacyDraft = useRef(false);
   const [legacyDraftRecovered, setLegacyDraftRecovered] = useState(false);
   const setApplicationTemplate = questions.setApplicationTemplate;
@@ -552,7 +555,7 @@ export function useEventForm({
         ),
       };
       const checkInSessions = state.date_location ? dateSessions(state.date_location) : toCheckInSessionInputs(checkInEvents);
-      const applicationQuestions = initialApplicationSettings?.questions_locked_at ? initialApplicationQuestions : toApplicationQuestionInputs(questions.applicationTemplate);
+      const applicationQuestions = toApplicationQuestionInputs(questions.applicationTemplate, { applicationsOpen: Boolean(initialApplicationSettings?.questions_locked_at) });
       const input: SaveAdminEventInput = {
         operationId: crypto.randomUUID(),
         expectedRevision: savedRevision.current,
@@ -628,6 +631,7 @@ export function useEventForm({
       const actualState = { ...savedFormState, status: savedPublication.status as EventFormState["status"], publish_at: timestamptzToDatetimeLocal(savedPublication.publish_at) };
       setSavedEnd(datetimeLocalToTimestamptz(actualState.ends_at || actualState.starts_at));
       savedDocument.current = { state: actualState, checkIns: savedCheckIns, mentors: attempt.mentors, sponsors: attempt.sponsors, template: savedTemplate };
+      setSavedQuestions(savedTemplate);
       if (editedSinceAttempt) {
         setFormState(current => ({ ...current, date_location: current.date_location ? { ...current.date_location, dates: current.date_location.dates.map(row => ({ ...row, session_id: actualState.date_location?.dates.find(saved => saved.key === row.key)?.session_id ?? row.session_id, items: row.items?.map(item => ({ ...item, session_id: actualState.date_location?.dates.flatMap(day => day.items ?? []).find(saved => saved.key === item.key)?.session_id ?? item.session_id })) })) } : null, date_location_revision: actualState.date_location_revision, content: current.content ? { ...current.content, revision: actualState.content?.revision ?? current.content.revision } : current.content }));
       } else setFormState(actualState);
@@ -778,6 +782,7 @@ export function useEventForm({
     handleFieldChange,
     handleSubmit,
     handleDeleteEvent,
+    savedQuestions,
     ...questions,
   };
 }
