@@ -15,6 +15,21 @@ describe("event builder publication", () => {
     expect((await publish("\u{1F389}".repeat(120))).error).toBeNull();
     expect((await publish("x".repeat(121))).error?.hint).toBe("EVENT_PUBLICATION_INVALID");
   }));
+  it("publishes through the builder with a short overview of up to 120 characters", () => withFixtures(async f => {
+    const publish = async (short_description: string) => {
+      const event = await f.createEvent({ status: "draft", slug: `overview-${short_description.length}-${f.tag}` });
+      const result = await f.supabase.rpc("save_admin_event_builder", { ...input(f, event.id, { status: "active", short_description, _expected_publication: { status: "draft", publish_at: null } }), p_slug: event.slug });
+      return { result, event: await fetchEventById(f.supabase, event.id) };
+    };
+    const accepted = await publish("x".repeat(80));
+    expect(accepted.result.error).toBeNull();
+    expect(accepted.event!.status).toBe("active");
+    expect(accepted.event!.short_description).toBe("x".repeat(80));
+    const rejected = await publish("x".repeat(121));
+    expect(rejected.result.error?.message).toBe("Overview exceeds its character limit.");
+    expect(rejected.result.error?.hint).toBe("EVENT_PUBLICATION_INVALID");
+    expect(rejected.event!.status).toBe("draft");
+  }));
   it("publishes/schedules/reschedules/cancels atomically while preserving registration dates", () => withFixtures(async f => {
     const event = await f.createEvent({ status: "draft" });
     const read = () => fetchEventById(f.supabase, event.id);
