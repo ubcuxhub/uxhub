@@ -61,3 +61,55 @@ it("says nothing extra without a submission time", () => {
   );
   expect(screen.getByText("Not answered")).toBeTruthy();
 });
+
+const comfort = [
+  "1 (Little to no experience)",
+  "2",
+  "3",
+  "4",
+  "5 (Very comfortable/Experienced)",
+];
+
+it("shows a rating against its whole scale", () => {
+  render(
+    <ApplicationAnswersReadOnly
+      questions={[
+        question({ id: "r", response_type: "multiple_choice", response_options: comfort }),
+      ]}
+      answers={{ r: "2" }}
+    />
+  );
+  expect(screen.getByText("2 out of 5")).toBeTruthy();
+  // The other steps are drawn too, so a reviewer sees where 2 sits.
+  expect(screen.getByText("4")).toBeTruthy();
+});
+
+it("spells out an end of the scale that carries a label", () => {
+  render(
+    <ApplicationAnswersReadOnly
+      questions={[
+        question({ id: "r", response_type: "multiple_choice", response_options: comfort }),
+      ]}
+      answers={{ r: "5 (Very comfortable/Experienced)" }}
+    />
+  );
+  expect(screen.getByText("5 out of 5")).toBeTruthy();
+  expect(screen.getByText("5 (Very comfortable/Experienced)")).toBeTruthy();
+});
+
+it("keeps a choice among words as plain text", () => {
+  render(
+    <ApplicationAnswersReadOnly
+      questions={[
+        question({
+          id: "f",
+          response_type: "multiple_choice",
+          response_options: ["Arts", "Sciences"],
+        }),
+      ]}
+      answers={{ f: "Arts" }}
+    />
+  );
+  expect(screen.getByText("Arts")).toBeTruthy();
+  expect(screen.queryByText(/out of/)).toBeNull();
+});
