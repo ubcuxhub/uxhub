@@ -54,7 +54,8 @@ export function eventBadgeFor(state: EventState): EventBadge {
     case "app-open":
       return { status: "applications_open" };
     case "app-draft":
-      return { status: "draft" };
+      // Not just "Draft", which reads as the event's status.
+      return { status: "draft", label: "Draft application" };
     case "app-in-review":
       return { status: "pending" };
     case "app-waitlisted":
