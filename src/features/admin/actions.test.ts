@@ -387,6 +387,7 @@ describe("saveAdminEventDraftAction", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/admin/events", "layout");
     expect(revalidatePath).toHaveBeenCalledWith("/portal/events", "layout");
     expect(revalidatePath).toHaveBeenCalledWith("/events", "layout");
+    expect(revalidatePath).toHaveBeenCalledWith("/");
     expect(adminRpc).not.toHaveBeenCalled();
   });
 });
@@ -415,6 +416,7 @@ describe("saveAdminEventAction", () => {
     // The list, and the overview (drawer and page) and builder beneath it.
     expect(revalidatePath).toHaveBeenCalledWith("/admin/events", "layout");
     expect(revalidatePath).toHaveBeenCalledWith("/events", "layout");
+    expect(revalidatePath).toHaveBeenCalledWith("/");
   });
 
   it.each(["invalid", "2027-08-01T18:00", ""])("rejects invalid publish timestamps: %s", async (publish_at) => {
