@@ -117,6 +117,26 @@ describe("claim_application_emails", () => {
       expect((await claim(hidden.id)).map((row) => row.kind)).toEqual(["accepted"]);
     }));
 
+  it("returns the message for the decision it claims, and none otherwise", () =>
+    withFixtures(async (fixtures) => {
+      const event = await applicationEvent(fixtures);
+      const accepted = await applyAs(fixtures, event.id, "accepted");
+      const rejected = await applyAs(fixtures, event.id, "rejected");
+      const waitlisted = await applyAs(fixtures, event.id, "waitlisted");
+      const message = [{ type: "paragraph", spans: [{ text: "Bring a laptop" }] }];
+      const { error } = await db
+        .from("event_application_settings")
+        .upsert({ event_id: event.id, decision_messages: { accepted: message, rejected: null, waitlisted: "malformed" } });
+      if (error) throw error;
+
+      const messages = Object.fromEntries((await claim(event.id)).map((row) => [row.applicationId, row.message]));
+      expect(messages).toEqual({
+        [accepted.applicationId]: message,
+        [rejected.applicationId]: null,
+        [waitlisted.applicationId]: null,
+      });
+    }));
+
   it("sends again when the decision changes, and never twice for one", () =>
     withFixtures(async (fixtures) => {
       const event = await applicationEvent(fixtures);

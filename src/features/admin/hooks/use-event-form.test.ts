@@ -547,13 +547,13 @@ describe("event form check-in sessions", () => {
 
 it("loads staff-only timing and sends Pacific moments separately from event and offer fields", async () => {
   vi.mocked(saveAdminEventAction).mockResolvedValue({ id: event.id, checkInSessionIds: ["session-1"], questionIds: [] });
-  const settings = { event_id: event.id, decisions_release_at: "2026-11-16T18:00:00Z", confirmation_deadline: "2026-11-17T18:00:00Z", questions_locked_at: null, offer_window_days: null, offer_deadline_time: null, last_offer_expires_at: null };
+  const settings = { event_id: event.id, decisions_release_at: "2026-11-16T18:00:00Z", confirmation_deadline: "2026-11-17T18:00:00Z", questions_locked_at: null, offer_window_days: null, offer_deadline_time: null, last_offer_expires_at: null, decision_messages: {} };
   const { result } = renderHook(() => useEventForm({ eventId: event.id, initialEvent: event, initialApplicationSettings: settings, initialCheckInSessions: [{ id: "session-1", event_id: event.id, agenda_item_id: null, created_at: null, updated_at: null, name: "Doors", start_time: event.starts_at, end_time: event.ends_at }] }));
   expect(result.current.formState.decisions_release_at).toBe("2026-11-16T11:00");
   act(() => result.current.handleFieldChange("confirmation_deadline", "2026-11-18T11:00"));
   await act(async () => { await result.current.handleSubmit({ preventDefault: vi.fn() } as unknown as FormEvent<HTMLFormElement>); });
   expect(result.current.error).toBeNull();
-  expect(saveAdminEventAction).toHaveBeenLastCalledWith(expect.objectContaining({ applicationTiming: { decisions_release_at: "2026-11-16T18:00:00.000Z", confirmation_deadline: "2026-11-18T18:00:00.000Z" } }));
+  expect(saveAdminEventAction).toHaveBeenLastCalledWith(expect.objectContaining({ applicationTiming: { decisions_release_at: "2026-11-16T18:00:00.000Z", confirmation_deadline: "2026-11-18T18:00:00.000Z", decision_messages: { accepted: null, waitlisted: null, rejected: null } } }));
 });
 
 it("refuses to save an incomplete application or incomplete timing", async () => {
@@ -584,7 +584,7 @@ it.each(["new schedule", "cleared hidden schedule"])("requires a complete releas
       initialApplicationQuestions: [question],
       initialApplicationSettings: {
         event_id: event.id, decisions_release_at: release, confirmation_deadline: null,
-        questions_locked_at: null, offer_window_days: null, offer_deadline_time: null, last_offer_expires_at: null,
+        questions_locked_at: null, offer_window_days: null, offer_deadline_time: null, last_offer_expires_at: null, decision_messages: {},
       },
     });
     return createElement("form", { onSubmit: form.handleSubmit },
@@ -620,7 +620,7 @@ it.each(["new schedule", "cleared hidden schedule"])("requires a complete releas
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save event" })); });
   await waitFor(() => expect(saveAdminEventAction).toHaveBeenCalledOnce());
   expect(saveAdminEventAction).toHaveBeenCalledWith(expect.objectContaining({
-    applicationTiming: { decisions_release_at: "2099-01-02T17:00:00.000Z", confirmation_deadline: null },
+    applicationTiming: { decisions_release_at: "2099-01-02T17:00:00.000Z", confirmation_deadline: null, decision_messages: { accepted: null, waitlisted: null, rejected: null } },
   }));
 });
 

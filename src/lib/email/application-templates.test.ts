@@ -73,6 +73,31 @@ describe("renderApplicationEmail", () => {
     expect(html).toContain(`href="${base.eventUrl}"`);
   });
 
+  describe("custom message", () => {
+    const message = [{ type: "paragraph" as const, spans: [{ text: "Bring a laptop" }] }];
+
+    it("sits between the intro and the fixed deadline and button", () => {
+      const { subject, html } = renderApplicationEmail({ ...base, kind: "accepted", message });
+      expect(subject).toBe("You’re in: UXathon 2027");
+      const order = ["was accepted.", "Bring a laptop", "Confirm your spot in the portal by", ">Confirm your spot</a>"].map((text) => html.indexOf(text));
+      expect(order).not.toContain(-1);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+    });
+
+    it("replaces a rejection's closing words but not the decision", () => {
+      const { html } = renderApplicationEmail({ ...base, kind: "rejected", offerExpiresAt: null, message });
+      expect(html).toContain("We weren’t able to offer you a spot this time.");
+      expect(html).toContain("Bring a laptop");
+      expect(html).not.toContain("We know this isn’t the news");
+    });
+
+    it("sends the standard email when it is blank, and never joins a reminder", () => {
+      const standard = renderApplicationEmail({ ...base, kind: "rejected" });
+      expect(renderApplicationEmail({ ...base, kind: "rejected", message: [{ type: "paragraph", spans: [{ text: " " }] }] })).toEqual(standard);
+      expect(renderApplicationEmail({ ...base, kind: "offer_reminder", message }).html).not.toContain("Bring a laptop");
+    });
+  });
+
   it("escapes names and falls back when the first name is blank", () => {
     const { html } = renderApplicationEmail({
       ...base,

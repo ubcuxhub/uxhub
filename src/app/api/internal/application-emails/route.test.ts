@@ -67,6 +67,7 @@ function claim(n: number, overrides: Record<string, unknown> = {}) {
     offerExpiresAt: "2026-11-26T06:45:00Z",
     startsAt: null,
     endsAt: null,
+    message: null,
     ...overrides,
   };
 }
@@ -127,6 +128,12 @@ describe("authentication", () => {
 });
 
 describe("sending", () => {
+  it("includes the event's message", async () => {
+    mocks.claim.mockResolvedValue([claim(1, { message: [{ type: "paragraph", spans: [{ text: "Bring a laptop" }] }] })]);
+    await run(request());
+    expect(mocks.send.mock.calls[0][0].html).toContain("Bring a laptop");
+  });
+
   it("does nothing while student events are off", async () => {
     mocks.flags.studentEvents = false;
     const response = await POST(request());

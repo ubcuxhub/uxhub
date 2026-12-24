@@ -383,8 +383,9 @@ move into the future (`EVENT_SETTINGS_CONFLICT`).
 
 ### Application emails
 
-Applicants get plain, fixed-copy emails through Resend
-(`src/lib/email/application-templates.ts`). A production-only job sends
+Applicants get plain emails through Resend
+(`src/lib/email/application-templates.ts`). The copy is fixed, apart from the
+message execs can add to a decision ([below](#decision-email-messages)). A production-only job sends
 them within about five minutes of becoming due (setup and limits:
 supabase/README.md, "Application emails"):
 
@@ -411,6 +412,23 @@ supabase/README.md, "Application emails"):
 - Decisions released before the job shipped were marked sent when it
   deployed, so nobody got an email for them.
 - Nothing is sent while student events are off (`FLAGS.studentEvents`).
+
+#### Decision email messages
+
+Under Applications, the builder's **Decision emails** card shows the accepted,
+waitlisted and rejected emails with a message box in each: bold, italic, links
+and lists, up to 1,000 characters. The words around the box come from
+`applicationEmailCopy`, which the sent email uses too, and can't be edited, so
+the decision, the deadline and the link are always the app's own.
+
+- The message goes between the intro and the closing words. In a rejection it
+  replaces the closing paragraph. Left blank, the standard email goes out.
+- Messages save with the event form, to
+  `event_application_settings.decision_messages` (staff-read). The job reads
+  them when it claims an email, so an edit reaches every email not sent yet.
+- The offer reminder never carries the message.
+- **Send test to me** emails the open tab, saved or not, to the signed-in exec
+  alone, with "[Test]" in the subject. It counts toward Resend's daily quota.
 
 Drafts belong to the applicant alone:
 

@@ -38,6 +38,7 @@ export function POST(request: Request) {
         eventName: claim.eventName,
         eventUrl: portalEventUrl(origin, claim.eventSlug),
         offerExpiresAt: claim.offerExpiresAt,
+        message: claim.message,
       }),
     complete: (id, outcome) => completeApplicationEmail(supabaseAdmin, id, outcome),
     release: (ids, reason) => releaseApplicationEmails(supabaseAdmin, ids, reason),

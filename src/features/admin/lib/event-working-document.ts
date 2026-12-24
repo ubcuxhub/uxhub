@@ -4,6 +4,7 @@ import type { CheckInSessionDraft } from "@/features/admin/types";
 import { ResponseType, type ApplicationQuestionTemplate } from "@/features/events/types";
 import { defaultFormState, type EventFormState, type MentorDraft, type SponsorDraft } from "../components/event-form/event-form-schema";
 import { parseEventDescription, descriptionText } from "@/lib/event-description";
+import { parseDecisionMessages } from "@/lib/decision-messages";
 import { shortOverviewTooLong } from "./event-overview";
 import { isReminderSchedule } from "@/lib/supabase-helpers/event-reminders";
 
@@ -47,6 +48,8 @@ export function parseWorkingDocument(input: unknown): EventWorkingDocument {
       if (value !== null) parseDateLocationDraft(value);
     } else if (key === "description_rich") {
       if (value !== null && !parseEventDescription(value)) throw new Error("Invalid long overview formatting.");
+    } else if (key === "decision_messages") {
+      if (!parseDecisionMessages(value)) throw new Error("Invalid decision email message.");
     } else if (typeof value !== typeof initial) throw new Error("Invalid draft field.");
   }
   if (!["disabled", "hosted", "external"].includes(state.marketing_mode) || !["legacy", "free", "paid"].includes(state.pricing_mode)) throw new Error("Invalid draft configuration.");

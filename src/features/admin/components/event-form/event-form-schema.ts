@@ -1,3 +1,4 @@
+import { DECISION_KINDS, DECISION_MESSAGE_LIMIT, EMPTY_DECISION_MESSAGES, isMessageTooLong, type DecisionMessages } from "@/lib/decision-messages";
 import { eventContentProblem, type EventContent } from "../../lib/event-content";
 import { dateLocationIssues, emptyAgendaDay, emptyLocation, type EventDateLocationDraft } from "../../lib/event-date-location";
 import { parseEventDescription, type EventDescription } from "@/lib/event-description";
@@ -75,6 +76,8 @@ export interface EventFormState {
   requires_application: boolean;
   decisions_release_at: string;
   confirmation_deadline: string;
+  /** The messages execs add to the decision emails. */
+  decision_messages: DecisionMessages;
 }
 
 export interface MentorDraft {
@@ -149,6 +152,7 @@ export const defaultFormState: EventFormState = {
   requires_application: false,
   decisions_release_at: "",
   confirmation_deadline: "",
+  decision_messages: EMPTY_DECISION_MESSAGES,
 };
 
 export function getInitialFormState(): EventFormState {
@@ -212,6 +216,7 @@ export function formStateFromEvent(event: EventRow): EventFormState {
     requires_application: event.requires_application,
     decisions_release_at: "",
     confirmation_deadline: "",
+    decision_messages: EMPTY_DECISION_MESSAGES,
   };
 }
 
@@ -376,6 +381,9 @@ export function validateEventForm(
   for (const [index, message] of Object.entries(questionErrors)) add("applications", Number(index) < 0 ? "builder-applications" : `question_${index}`, message, true);
   add("teams", "builder-teams", teamSettingsProblem(formState));
   add("applications", "builder-applications", applicationTimingProblem(formState));
+  for (const kind of DECISION_KINDS) {
+    if (isMessageTooLong(formState.decision_messages[kind])) add("applications", `decision-message-${kind}`, `The ${kind} email’s message must be ${DECISION_MESSAGE_LIMIT.toLocaleString("en-CA")} characters or fewer.`);
+  }
   if (formState.content) {
     const content = formState.content;
     for (const section of content.sections) {

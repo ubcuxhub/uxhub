@@ -449,7 +449,9 @@ migration `*_application_emails.sql` adds:
   the timestamp in `x-application-emails-timestamp`. Without either secret it
   does nothing.
 
-`application_emails.due_work` decides what is due. It emailed published events
+`claim_application_emails` also returns the event's custom message for the
+decision (`event_application_settings.decision_messages`, added by
+`*_decision_email_messages.sql`). `application_emails.due_work` decides what is due. It emailed published events
 only until `*_draft_event_application_emails.sql`, which adds draft events for
 staff applicants (admins and managers), so execs can test the flow on an
 unpublished event; members on an event that went back to Draft still get

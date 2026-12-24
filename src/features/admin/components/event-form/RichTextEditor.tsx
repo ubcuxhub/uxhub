@@ -196,7 +196,7 @@ export function RichTextEditor({ id, value, rich, disabled, placeholder, labelle
   const hasList = (rich ?? []).some(block => block.type !== "paragraph");
   return <>
       <div className="overflow-hidden rounded-2xl border border-input has-[[aria-invalid=true]]:border-destructive">
-        <div role="toolbar" aria-label="Formatting" className="flex gap-1 border-b border-border bg-section p-1">
+        <div role="toolbar" aria-label="Formatting" className="flex flex-wrap gap-1 border-b border-border bg-section p-1">
           {([["Bold", Bold, "bold"], ["Italic", Italic, "italic"], ["Bulleted list", List, "insertUnorderedList"], ["Numbered list", ListOrdered, "insertOrderedList"]] as const).map(([label, ToolbarIcon, cmd]) =>
             <Button key={label} type="button" variant="ghost" size="icon" className="size-11 sm:size-9" disabled={disabled} aria-label={label} onMouseDown={e => e.preventDefault()} onClick={() => command(cmd)}><ToolbarIcon className="size-4" /></Button>)}
           <Button type="button" variant="ghost" size="icon" className="size-11 sm:size-9" aria-label="Insert link" disabled={disabled} onMouseDown={e => e.preventDefault()} onClick={() => { const range = window.getSelection(); selection.current = range?.rangeCount ? range.getRangeAt(0).cloneRange() : null; setLinkOpen(true); }}><LinkIcon className="size-4" /></Button>

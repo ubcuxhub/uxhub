@@ -47,6 +47,6 @@ export function workingDocumentSaveInput(event: EventRow, schedule: EventSchedul
     applicationQuestions: toApplicationQuestionInputs(document.applicationTemplate),
     mentorIds: document.mentors.flatMap(row => row.id ? [row.id] : []),
     sponsorIds: document.sponsors.flatMap(row => row.id ? [row.id] : []),
-    applicationTiming: { decisions_release_at: datetimeLocalToTimestamptz(s.decisions_release_at), confirmation_deadline: datetimeLocalToTimestamptz(s.confirmation_deadline) },
+    applicationTiming: { decisions_release_at: datetimeLocalToTimestamptz(s.decisions_release_at), confirmation_deadline: datetimeLocalToTimestamptz(s.confirmation_deadline), decision_messages: s.decision_messages },
   };
 }

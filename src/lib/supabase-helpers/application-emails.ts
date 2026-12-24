@@ -1,3 +1,6 @@
+import { parseDecisionMessage } from "@/lib/decision-messages";
+import type { EventDescription } from "@/lib/event-description";
+
 import type { DbClient } from "./types";
 
 /**
@@ -34,6 +37,8 @@ export interface ClaimedApplicationEmail {
   offerExpiresAt: string | null;
   startsAt: string | null;
   endsAt: string | null;
+  /** The event's message for this decision; null sends the standard email. */
+  message: EventDescription | null;
 }
 
 /** The most attempts an email gets before it is left unsent. */
@@ -70,6 +75,8 @@ export async function claimApplicationEmails(
         offerExpiresAt: row.offer_expires_at ?? null,
         startsAt: row.starts_at ?? null,
         endsAt: row.ends_at ?? null,
+        // A malformed message must not hold back the decision itself.
+        message: parseDecisionMessage(row.decision_message) ?? null,
       },
     ];
   });

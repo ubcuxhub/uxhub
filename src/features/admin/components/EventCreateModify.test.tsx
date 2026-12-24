@@ -8,6 +8,7 @@ import type { EventRow } from "@/lib/supabase/models";
 import { EventCreateModify } from "./EventCreateModify";
 import { toast } from "@/components/ui/toast";
 
+vi.mock("../decision-email-actions", () => ({ sendTestDecisionEmailAction: vi.fn() }));
 vi.mock("@/components/ui/toast", () => ({ toast: { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() } }));
 
 vi.mock("@/components/shared/Hubbo", () => ({ Hubbo: ({ emotion, className }: { emotion: string; className: string }) => <span data-testid="hubbo" data-emotion={emotion} className={className}>Hubbo</span> }));
