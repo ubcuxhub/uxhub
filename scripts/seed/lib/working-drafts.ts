@@ -75,6 +75,7 @@ export const BUILDER_DEFAULTS = {
   requires_application: false,
   decisions_release_at: "",
   confirmation_deadline: "",
+  decision_messages: { accepted: null, waitlisted: null, rejected: null },
 } as const;
 
 /** The version-1 working document a builder save would send for the draft. */

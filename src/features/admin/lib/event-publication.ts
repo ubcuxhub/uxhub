@@ -1,3 +1,4 @@
+import { EMPTY_DECISION_MESSAGES } from "@/lib/decision-messages";
 import { timestamptzToDatetimeLocal } from "@/lib/date";
 import {
   formStateFromEvent,
@@ -166,6 +167,7 @@ export function builderPublicationProblem(input: import("../actions").SaveAdminE
     date_location: input.dateLocation ?? null,
     decisions_release_at: timestamptzToDatetimeLocal(input.applicationTiming?.decisions_release_at),
     confirmation_deadline: timestamptzToDatetimeLocal(input.applicationTiming?.confirmation_deadline),
+    decision_messages: input.applicationTiming?.decision_messages ?? EMPTY_DECISION_MESSAGES,
   };
   const result = validateEventForm(state, checkInDraftsFromRows(input.checkInSessions.map(row => ({ ...row, id: row.id ?? undefined }))), questionsFromRows(input.applicationQuestions as EventApplicationQuestionRow[]));
   return result.error;

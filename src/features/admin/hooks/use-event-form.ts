@@ -57,6 +57,7 @@ import {
 import { datetimeLocalToTimestamptz, timestamptzToDatetimeLocal } from "@/lib/date";
 import { useApplicationQuestions } from "./use-application-questions";
 import { parseWorkingDocument, type EventWorkingDocument } from "../lib/event-working-document";
+import { EMPTY_DECISION_MESSAGES, parseDecisionMessages } from "@/lib/decision-messages";
 import type { Json } from "@/lib/supabase/database.types";
 import { useUnsavedChangesGuard } from "./use-unsaved-changes-guard";
 
@@ -133,7 +134,7 @@ export function useEventForm({
       };
       if (!state) {
         if (!initialEvent) return { ...getInitialFormState(), content: initialContent ?? emptyContent() };
-        const source = { ...formStateFromEvent(initialEvent), decisions_release_at: timestamptzToDatetimeLocal(initialApplicationSettings?.decisions_release_at), confirmation_deadline: timestamptzToDatetimeLocal(initialApplicationSettings?.confirmation_deadline) };
+        const source = { ...formStateFromEvent(initialEvent), decisions_release_at: timestamptzToDatetimeLocal(initialApplicationSettings?.decisions_release_at), confirmation_deadline: timestamptzToDatetimeLocal(initialApplicationSettings?.confirmation_deadline), decision_messages: parseDecisionMessages(initialApplicationSettings?.decision_messages) ?? EMPTY_DECISION_MESSAGES };
         return { ...source, content: initialContent ?? emptyContent(), date_location_revision: initialDateLocation?.revision ?? 0, date_location: asAgenda(recoverDateLocation(source)) };
       }
       const teamSource = state.teams_configuration_initialized === false && initialEvent ? formStateFromEvent(initialEvent) : { ...defaultFormState, ...state };
@@ -572,7 +573,7 @@ export function useEventForm({
         checkInSessions,
         mentorIds: mentors.map((mentor) => mentor.id!),
         sponsorIds: sponsors.map((sponsor) => sponsor.id!),
-        applicationTiming: { decisions_release_at: datetimeLocalToTimestamptz(state.decisions_release_at), confirmation_deadline: datetimeLocalToTimestamptz(state.confirmation_deadline) },
+        applicationTiming: { decisions_release_at: datetimeLocalToTimestamptz(state.decisions_release_at), confirmation_deadline: datetimeLocalToTimestamptz(state.confirmation_deadline), decision_messages: state.decision_messages },
         applicationQuestions,
       };
       const attempt = pendingSave.current ?? { input, state: { ...state, image_url: imageUrl, header_image_url: headerUrl }, checkIns: checkInEvents, template: questions.applicationTemplate, mentors, sponsors, resources: past };

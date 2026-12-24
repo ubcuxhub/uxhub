@@ -9,6 +9,7 @@ import { agendaEnvelope, parseDateLocationDraft, dateLocationProblem, dateSessio
 import { saveEventDraft, fetchEventDraft, eventImageIsReferenced, recoverEventDraftReceipt } from "@/lib/supabase-helpers/event-drafts";
 import { workingDocumentImageUrls, type EventWorkingDocument } from "./lib/event-working-document";
 import { parseEventDescription, descriptionText } from "@/lib/event-description";
+import { DECISION_KINDS, DECISION_MESSAGE_LIMIT, isMessageTooLong, parseDecisionMessages, type DecisionMessages } from "@/lib/decision-messages";
 import { shortOverviewTooLong } from "./lib/event-overview";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/guards";
@@ -57,7 +58,7 @@ export interface SaveAdminEventInput {
   expectedRevision?: number;
   /** Checked under the same row lock as the write, including cron activation. */
   expectedPublication?: { status: "draft" | "active"; publish_at: string | null } | null;
-  applicationTiming?: { decisions_release_at: string | null; confirmation_deadline: string | null };
+  applicationTiming?: { decisions_release_at: string | null; confirmation_deadline: string | null; decision_messages?: DecisionMessages };
   dateLocation?: EventDateLocationDraft | null;
   content?: EventContent;
   dateLocationRevision?: number;
@@ -216,6 +217,12 @@ export async function saveAdminEventAction(
     const { decisions_release_at: release, confirmation_deadline: confirm } = input.applicationTiming;
     if ([release, confirm].some(value => value !== null && !isTimestamptz(value))) return { error: "Application timing requires a valid date and time with a timezone." };
     if (release && confirm && Date.parse(confirm) <= Date.parse(release)) return { error: "Confirm by must be later than Release decisions on." };
+    if (input.applicationTiming.decision_messages !== undefined) {
+      const messages = parseDecisionMessages(input.applicationTiming.decision_messages);
+      if (!messages) return { error: "Invalid decision email message." };
+      if (DECISION_KINDS.some(kind => isMessageTooLong(messages[kind]))) return { error: `Decision email messages must be ${DECISION_MESSAGE_LIMIT.toLocaleString("en-CA")} characters or fewer.` };
+      input = { ...input, applicationTiming: { ...input.applicationTiming, decision_messages: messages } };
+    }
   }
   let datePayload = {};
   if (input.dateLocation) {

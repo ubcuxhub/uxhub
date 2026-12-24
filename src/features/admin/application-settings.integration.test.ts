@@ -28,6 +28,17 @@ describe("application form configuration", () => {
     expect(await fetchEventApplicationSettings(fixtures.supabase, event.id)).toMatchObject({ decisions_release_at: null, confirmation_deadline: null, questions_locked_at: stored?.questions_locked_at });
   }));
 
+  it("saves decision messages with the timing, and keeps them when a save sends none", () => withFixtures(async fixtures => {
+    const event = await fixtures.createEvent();
+    const decision_messages = { accepted: [{ type: "paragraph", spans: [{ text: "Bring a laptop" }] }], waitlisted: null, rejected: null };
+    expect((await save(fixtures, event.id, { ...timing, decision_messages })).error).toBeNull();
+    expect(await fetchEventApplicationSettings(fixtures.supabase, event.id)).toMatchObject({ decision_messages });
+    // A page loaded before the column existed sends the timing alone.
+    expect((await save(fixtures, event.id, timing)).error).toBeNull();
+    expect(await fetchEventApplicationSettings(fixtures.supabase, event.id)).toMatchObject({ decision_messages });
+    expect((await save(fixtures, event.id, { ...timing, decision_messages: "x" })).error).not.toBeNull();
+  }));
+
   it("remembers the last offer apart from the builder's timing", () => withFixtures(async fixtures => {
     const event = await fixtures.createEvent();
     await recordLastOffer(fixtures.supabase, event.id, { expiresAt: "2026-12-02T01:00:00Z", window: { days: 3, time: "17:00" } });

@@ -535,6 +535,7 @@ export type Database = {
       event_application_settings: {
         Row: {
           confirmation_deadline: string | null
+          decision_messages: NonNullable<Json>
           decisions_release_at: string | null
           event_id: string
           last_offer_expires_at: string | null
@@ -545,6 +546,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           confirmation_deadline?: string | null
+          decision_messages?: NonNullable<Json>
           decisions_release_at?: string | null
           event_id: string
           last_offer_expires_at?: string | null
@@ -554,6 +556,7 @@ export type Database = {
         }
         Update: {
           confirmation_deadline?: string | null
+          decision_messages?: NonNullable<Json>
           decisions_release_at?: string | null
           event_id?: string
           last_offer_expires_at?: string | null
@@ -1755,6 +1758,7 @@ export type Database = {
         Returns: {
           application_id: string
           attempts: number
+          decision_message: Json
           delivery_id: string
           email: string
           ends_at: string
