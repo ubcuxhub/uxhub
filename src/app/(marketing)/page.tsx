@@ -8,7 +8,11 @@ import Navbar from "@/features/marketing/homepage-sections/Navbar";
 import TeamSection from "@/features/marketing/homepage-sections/TeamSection";
 import WhoWeAreSection from "@/features/marketing/homepage-sections/WhoWeAreSection";
 
-export const revalidate = 300;
+// Rebuilt at most hourly: each rebuild costs about a second of function CPU,
+// and a five-minute timer rebuilt it around the clock. Event edits refresh it
+// at once (`revalidatePublicEvents`); a scheduled publication or an event
+// moving into the past can take up to the hour to show.
+export const revalidate = 3600;
 
 export default function Home() {
   return (

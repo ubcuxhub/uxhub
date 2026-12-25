@@ -12,6 +12,7 @@ import { parseEventDescription, descriptionText } from "@/lib/event-description"
 import { DECISION_KINDS, DECISION_MESSAGE_LIMIT, isMessageTooLong, parseDecisionMessages, type DecisionMessages } from "@/lib/decision-messages";
 import { shortOverviewTooLong } from "./lib/event-overview";
 import { revalidatePath } from "next/cache";
+import { revalidatePublicEvents } from "@/features/marketing/lib/revalidate-public-events";
 import { requireAdmin } from "@/lib/auth/guards";
 import { eventSlugError, eventSlugStem, priceError, suggestedEventSlug, uniqueEventSlug, websiteUrlError } from "./lib/event-configuration";
 import { createUniqueSlug, slugify } from "@/lib/slug";
@@ -178,7 +179,7 @@ export async function saveAdminEventDraftAction(input: { id: string; eventId: st
   if (previous) await Promise.all(workingDocumentImageUrls(previous.document).map(discardEventImage));
   revalidatePath("/admin/events", "layout");
   revalidatePath("/portal/events", "layout");
-  revalidatePath("/events", "layout");
+  revalidatePublicEvents();
   return { id: saved.id, eventId: saved.eventId, revision: saved.revision, pageSlug: saved.document.formState.page_slug, eventRevision: saved.eventRevision };
 }
 
@@ -362,7 +363,7 @@ export async function saveAdminEventAction(
 
   // The list, and the event's overview (page and drawer) and builder below it.
   revalidatePath("/admin/events", "layout");
-  revalidatePath("/events", "layout");
+  revalidatePublicEvents();
   revalidatePath("/portal/events", "layout");
   return {
     id: saved.id,
@@ -416,7 +417,7 @@ export async function recoverAdminEventMutationAction(id: string): Promise<SaveA
   if (saved) {
     revalidatePath("/admin/events", "layout");
     revalidatePath("/portal/events", "layout");
-    revalidatePath("/events", "layout");
+    revalidatePublicEvents();
   }
   return saved;
 }
@@ -436,7 +437,7 @@ export async function savePastEventResourcesAction(input: { eventId: string; rev
   }
   revalidatePath("/admin/events", "layout");
   revalidatePath("/portal/events", "layout");
-  revalidatePath("/events", "layout");
+  revalidatePublicEvents();
   return eventMutationResult(data);
 }
 

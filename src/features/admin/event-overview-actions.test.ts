@@ -132,6 +132,7 @@ describe("updateEventScheduleAction", () => {
     }, 0, undefined);
     expect(revalidatePath).toHaveBeenCalledWith("/admin/events", "layout");
     expect(revalidatePath).toHaveBeenCalledWith("/events", "layout");
+    expect(revalidatePath).toHaveBeenCalledWith("/");
   });
 
   it("writes a manager's change through their own session, so the audit log knows who made it", async () => {
