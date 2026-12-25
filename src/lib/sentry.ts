@@ -66,7 +66,35 @@ function readCode(error: unknown) {
 
   const code = (error as Record<string, unknown>).code;
 
-  return typeof code === "string" ? code : undefined;
+  // Codes are short identifiers; anything else could be data.
+  return typeof code === "string" && /^\w{1,64}$/.test(code)
+    ? code
+    : undefined;
+}
+
+/**
+ * supabase-js returns query errors as plain objects, and our helpers throw
+ * them as they are. When one escapes a server render, Next.js replaces it with
+ * `new Error(JSON.stringify(thrown))`, so the code survives only inside the
+ * message. Returns the original object, or undefined for any other error.
+ */
+function unwrapSupabaseError(error: unknown) {
+  if (!(error instanceof Error) || !error.message.startsWith("{")) {
+    return undefined;
+  }
+
+  try {
+    const thrown: unknown = JSON.parse(error.message);
+
+    return thrown &&
+      typeof thrown === "object" &&
+      "code" in thrown &&
+      "message" in thrown
+      ? thrown
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function scrubServerEvent(event: ErrorEvent, hint: EventHint) {
@@ -75,11 +103,13 @@ export function scrubServerEvent(event: ErrorEvent, hint: EventHint) {
   // Keep the error type, plus the database code on the outermost error
   // (`PostgrestError 23505`), and drop the message.
   const values = event.exception?.values ?? [];
-  const code = readCode(hint.originalException);
+  const supabaseError = unwrapSupabaseError(hint.originalException);
+  const code = readCode(supabaseError ?? hint.originalException);
 
   values.forEach((value, index) => {
-    const type = value.type ?? "Error";
     const isOutermost = index === values.length - 1;
+    const type =
+      isOutermost && supabaseError ? "SupabaseError" : (value.type ?? "Error");
 
     value.value = isOutermost && code ? `${type} ${code}` : type;
   });

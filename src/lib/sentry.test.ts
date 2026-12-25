@@ -50,6 +50,39 @@ describe("scrubServerEvent", () => {
     expect(event.exception?.values?.[0].value).toBe("PostgrestError 23505");
   });
 
+  // Next.js wraps a thrown plain object as `new Error(JSON.stringify(thrown))`.
+  it.each([
+    ["PGRST301", "SupabaseError PGRST301"],
+    ["", "SupabaseError"],
+    ["student@example.com", "SupabaseError"],
+  ])("recovers the code %j from a wrapped Supabase error", (code, expected) => {
+    const wrapped = new Error(
+      JSON.stringify({ code, message: "student@example.com", details: null }),
+    );
+    const event = scrubServerEvent(
+      errorEvent({
+        exception: { values: [{ type: "Error", value: wrapped.message }] },
+      }),
+      { originalException: wrapped },
+    );
+
+    expect(event.exception?.values?.[0].value).toBe(expected);
+    expect(JSON.stringify(event)).not.toContain("student@example.com");
+  });
+
+  it("treats other JSON-like messages as plain errors", () => {
+    for (const message of ["{not json", '{"a":1}']) {
+      const event = scrubServerEvent(
+        errorEvent({
+          exception: { values: [{ type: "Error", value: message }] },
+        }),
+        { originalException: new Error(message) },
+      );
+
+      expect(event.exception?.values?.[0].value).toBe("Error");
+    }
+  });
+
   it("keeps only the type when there is no code", () => {
     const event = scrubServerEvent(
       errorEvent({

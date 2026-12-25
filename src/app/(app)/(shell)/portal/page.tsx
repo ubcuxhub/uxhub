@@ -19,11 +19,13 @@ import { DiscountCodes } from "@/features/memberships/components/DiscountCodes";
 import { FeaturedEventCard } from "@/features/events/components/FeaturedEventCard";
 import { eventBadgeFor } from "@/features/events/lib/event-badge";
 import { loadEventStates } from "@/features/events/lib/event-states";
+import { retryOnce } from "@/lib/async/retry";
+import { errorFields, log } from "@/lib/log";
 import { FLAGS } from "@/lib/flags";
 import { formatUserName } from "@/lib/user-name";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
-import { getMembershipTermEndsAt } from "@/features/memberships/lib/term";
+import { getMembershipTermEndsAtForDisplay } from "@/features/memberships/lib/term";
 import { fetchMembershipTypeById } from "@/lib/supabase-helpers/memberships";
 import { fetchFeaturedEvent } from "@/lib/supabase-helpers/events";
 
@@ -33,7 +35,9 @@ export default async function PortalHome() {
   redirectToSetupIfNeeded(user, "/portal");
   const supabase = await createClient();
   const nudgeDismissed = (await cookies()).has(PROFILE_NUDGE_COOKIE);
-  const termEndsAt = await getMembershipTermEndsAt();
+  // Unreadable counts as unset here, as it does in UserProvider: members keep
+  // their own expiry dates. The join flow reads it strictly before selling.
+  const termEndsAt = (await getMembershipTermEndsAtForDisplay()) ?? null;
   const firstName = user.first_name || user.email.split("@")[0] || "there";
   const isMember = hasActiveMembership(user, termEndsAt);
   // Nothing to sell once the term has ended, so the prompt would lead nowhere.
@@ -44,7 +48,14 @@ export default async function PortalHome() {
   // whatever they would have bought.
   const [membershipType, featured] = await Promise.all([
     isMember && user.membership_type_id
-      ? fetchMembershipTypeById(supabase, user.membership_type_id)
+      ? retryOnce(
+          () => fetchMembershipTypeById(supabase, user.membership_type_id!),
+          (error) =>
+            log.warn("membership.type_read_retried", {
+              ...errorFields(error),
+              userId: user.id,
+            }),
+        )
       : null,
     // Student events are unlaunched in production, so nothing is featured there.
     FLAGS.studentEvents ? fetchFeaturedEvent(supabase, now) : null,

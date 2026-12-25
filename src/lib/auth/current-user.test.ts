@@ -115,6 +115,35 @@ describe("loadCurrentUser", () => {
     expect(ensureUserInfo).toHaveBeenCalledTimes(1);
   });
 
+  it("retries a repair that throws once", async () => {
+    fetchUserInfoByAuthId
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(profile);
+    ensureUserInfo.mockRejectedValueOnce({ code: "PGRST301", message: "row data" });
+
+    await expect(loadCurrentUser()).resolves.toEqual({
+      status: "authenticated",
+      user: profile,
+    });
+    expect(ensureUserInfo).toHaveBeenCalledTimes(2);
+    expect(logMocks.error).not.toHaveBeenCalled();
+  });
+
+  it("reports a repair that keeps throwing instead of crashing", async () => {
+    fetchUserInfoByAuthId.mockResolvedValue(null);
+    ensureUserInfo.mockRejectedValue({ code: "PGRST301", message: "row data" });
+
+    await expect(loadCurrentUser()).resolves.toEqual({
+      status: "error",
+      code: "profile_unavailable",
+    });
+    expect(logMocks.error).toHaveBeenCalledWith("auth.profile_repair_failed", {
+      errorType: "SupabaseError",
+      code: "PGRST301",
+      authUserId: "auth-user-1",
+    });
+  });
+
   it("asks for a profile when the name is missing", async () => {
     fetchUserInfoByAuthId.mockResolvedValue(null);
     ensureUserInfo.mockResolvedValue({ status: "missing_name" });
