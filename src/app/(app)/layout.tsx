@@ -1,6 +1,6 @@
 import { UserProvider } from "@/lib/auth/user-context";
 import { requireAuth } from "@/lib/auth/guards";
-import { getMembershipTermEndsAt } from "@/features/memberships/lib/term";
+import { getMembershipTermEndsAtForDisplay } from "@/features/memberships/lib/term";
 import { headers } from "next/headers";
 
 // Shared authenticated boundary for portal and admin routes. The proxy records
@@ -17,11 +17,13 @@ export default async function AppLayout({
   // Marketing pages let the provider fetch it client-side instead, which keeps
   // the root layout synchronous and off the database.
   //
+  // If the read fails it is undefined, and the provider fetches it client-side.
+  //
   // The two reads are independent, so they overlap. If requireAuth redirects,
   // the settings read resolves into the void -- harmless, it is a read.
   const [user, membershipTermEndsAt] = await Promise.all([
     requireAuth(requestHeaders.get("x-uxhub-path") ?? undefined),
-    getMembershipTermEndsAt(),
+    getMembershipTermEndsAtForDisplay(),
   ]);
 
   return (

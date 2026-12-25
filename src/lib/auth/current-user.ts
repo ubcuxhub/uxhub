@@ -6,7 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 import {
   PROFILE_CONFLICT_EVENTS,
   ensureUserInfo,
+  type EnsureUserInfoResult,
 } from "@/lib/auth/ensure-user-info";
+import { retryOnce } from "@/lib/async/retry";
 import { errorFields, log } from "@/lib/log";
 import { fetchUserInfoByAuthId } from "@/lib/supabase-helpers/users";
 
@@ -23,20 +25,21 @@ export type CurrentUserResult =
   | { status: "error"; code: AuthErrorCode };
 
 /**
- * Reads the profile, trying once more if the first read fails. A dropped
- * connection to the database API is the usual cause, and the second read
- * nearly always succeeds; without it the member lands on an error page.
+ * Reads the profile, trying once more if the first read fails, so a brief
+ * failure doesn't land the member on an error page.
  */
-async function readProfile(
+function readProfile(
   supabase: Awaited<ReturnType<typeof createClient>>,
   authUserId: string,
 ): Promise<UserInfoRow | null> {
-  try {
-    return await fetchUserInfoByAuthId(supabase, authUserId);
-  } catch (error) {
-    log.warn("auth.profile_read_retried", { ...errorFields(error), authUserId });
-    return fetchUserInfoByAuthId(supabase, authUserId);
-  }
+  return retryOnce(
+    () => fetchUserInfoByAuthId(supabase, authUserId),
+    (error) =>
+      log.warn("auth.profile_read_retried", {
+        ...errorFields(error),
+        authUserId,
+      }),
+  );
 }
 
 /**
@@ -91,7 +94,24 @@ export const loadCurrentUser = cache(async (): Promise<CurrentUserResult> => {
   // stranding the session, then re-read so the returned row is the typed one.
   // Being inside the cache also means the repair — which writes — runs at most
   // once per request instead of once per guard call.
-  const ensured = await ensureUserInfo(authUser);
+  // It looks the row up before writing, so repeating it is safe.
+  let ensured: EnsureUserInfoResult;
+  try {
+    ensured = await retryOnce(
+      () => ensureUserInfo(authUser),
+      (error) =>
+        log.warn("auth.profile_repair_retried", {
+          ...errorFields(error),
+          authUserId: authUser.id,
+        }),
+    );
+  } catch (error) {
+    log.error("auth.profile_repair_failed", {
+      ...errorFields(error),
+      authUserId: authUser.id,
+    });
+    return { status: "error", code: "profile_unavailable" };
+  }
 
   if (ensured.status === "missing_name") {
     return { status: "needs_profile" };
