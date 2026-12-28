@@ -1,4 +1,4 @@
-import { portalEventUrl, renderApplicationEmail } from "@/lib/email/application-templates";
+import { portalApplicationUrl, portalEventUrl, renderApplicationEmail } from "@/lib/email/application-templates";
 import { getBulkEmailDailyCap } from "@/lib/email/bulk-cap";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import {
@@ -18,7 +18,8 @@ export const maxDuration = 60;
  * Sends the application emails that are due (supabase/README.md,
  * "Application emails"). Only the production pg_cron job calls this; see
  * `runEmailDeliveryCron` for the signature, flag and pacing. It shares the
- * daily bulk email cap with the event reminders.
+ * daily bulk email cap with the event reminders. "Application received" emails
+ * are here only as retries, last in line (`received-email.ts` sends them first).
  */
 export function POST(request: Request) {
   return runEmailDeliveryCron(request, {
@@ -39,8 +40,12 @@ export function POST(request: Request) {
         kind: claim.kind,
         firstName: claim.firstName,
         eventName: claim.eventName,
-        eventUrl: portalEventUrl(origin, claim.eventSlug),
+        eventUrl:
+          claim.kind === "received"
+            ? portalApplicationUrl(origin, claim.eventSlug)
+            : portalEventUrl(origin, claim.eventSlug),
         offerExpiresAt: claim.offerExpiresAt,
+        decisionsReleaseAt: claim.decisionsReleaseAt,
         message: claim.message,
       }),
     complete: (id, outcome) => completeApplicationEmail(supabaseAdmin, id, outcome),

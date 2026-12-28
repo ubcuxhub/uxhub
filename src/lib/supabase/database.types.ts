@@ -1274,6 +1274,8 @@ export type Database = {
           created_at: string
           currency: string
           email_attempted_at: string | null
+          email_attempts: number
+          email_retry_at: string | null
           email_sent_at: string | null
           purchase_id: string
           square_refund_id: string
@@ -1284,6 +1286,8 @@ export type Database = {
           created_at?: string
           currency: string
           email_attempted_at?: string | null
+          email_attempts?: number
+          email_retry_at?: string | null
           email_sent_at?: string | null
           purchase_id: string
           square_refund_id: string
@@ -1293,6 +1297,8 @@ export type Database = {
           created_at?: string
           currency?: string
           email_attempted_at?: string | null
+          email_attempts?: number
+          email_retry_at?: string | null
           email_sent_at?: string | null
           purchase_id?: string
           square_refund_id?: string
@@ -1765,6 +1771,7 @@ export type Database = {
           application_id: string
           attempts: number
           decision_message: Json
+          decisions_release_at: string
           delivery_id: string
           email: string
           ends_at: string
@@ -1803,6 +1810,24 @@ export type Database = {
           purchase_id: string
         }[]
       }
+      claim_received_application_email: {
+        Args: { p_application_id: string }
+        Returns: {
+          decisions_release_at: string
+          delivery_id: string
+        }[]
+      }
+      claim_refund_emails: {
+        Args: { p_limit?: number; p_refund_ids?: string[] }
+        Returns: {
+          amount_cents: number
+          attempts: number
+          currency: string
+          email: string
+          purchase_id: string
+          square_refund_id: string
+        }[]
+      }
       complete_application_email: {
         Args: { p_delivery_id: string; p_error_code?: string; p_sent: boolean }
         Returns: number
@@ -1813,6 +1838,10 @@ export type Database = {
       }
       complete_purchase_receipt: {
         Args: { p_purchase_id: string; p_sent: boolean }
+        Returns: number
+      }
+      complete_refund_email: {
+        Args: { p_refund_id: string; p_sent: boolean }
         Returns: number
       }
       create_one_live_membership_index: {
@@ -2080,6 +2109,10 @@ export type Database = {
       }
       release_purchase_receipts: {
         Args: { p_purchase_ids: string[] }
+        Returns: number
+      }
+      release_refund_emails: {
+        Args: { p_refund_ids: string[] }
         Returns: number
       }
       remove_event_ticket: { Args: { p_ticket_id: string }; Returns: boolean }

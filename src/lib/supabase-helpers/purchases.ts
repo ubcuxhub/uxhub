@@ -411,6 +411,75 @@ export async function markPurchaseRefundEmailSent(
   if (error) throw error;
 }
 
+/** The most times the refund email retry job tries one email. */
+export const MAX_REFUND_EMAIL_ATTEMPTS = 5;
+
+export interface ClaimedRefundEmail extends PurchaseRefundEmailInput {
+  /** Including this one; the fifth failure is the last. */
+  attempts: number;
+  email: string;
+}
+
+/**
+ * Claims up to `limit` refund emails that never went out, for refunds first
+ * seen in the last three days (supabase/README.md, "Refund email retries").
+ * The claim is the one `claimPurchaseRefundEmail` takes, so the two never send
+ * the same email at once. `squareRefundIds` narrows it, for tests.
+ */
+export async function claimRefundEmails(
+  serviceClient: DbClient,
+  limit: number,
+  squareRefundIds?: string[]
+): Promise<ClaimedRefundEmail[]> {
+  const { data, error } = await serviceClient.rpc("claim_refund_emails", {
+    p_limit: limit,
+    ...(squareRefundIds ? { p_refund_ids: squareRefundIds } : {}),
+  });
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    squareRefundId: row.square_refund_id,
+    purchaseId: row.purchase_id,
+    amountCents: row.amount_cents,
+    currency: row.currency,
+    attempts: row.attempts,
+    email: row.email,
+  }));
+}
+
+/**
+ * Records a claimed refund email as sent, or as failed, which hands it back
+ * for a later run until its fifth attempt. Returns the attempts so far, or
+ * null when it was no longer claimed.
+ */
+export async function completeRefundEmail(
+  serviceClient: DbClient,
+  squareRefundId: string,
+  sent: boolean
+): Promise<number | null> {
+  const { data, error } = await serviceClient.rpc("complete_refund_email", {
+    p_refund_id: squareRefundId,
+    p_sent: sent,
+  });
+  if (error) throw error;
+  return data ?? null;
+}
+
+/**
+ * Hands back refund emails the route never tried, without counting an
+ * attempt. Returns how many it released.
+ */
+export async function releaseRefundEmails(
+  serviceClient: DbClient,
+  squareRefundIds: string[]
+): Promise<number> {
+  if (squareRefundIds.length === 0) return 0;
+  const { data, error } = await serviceClient.rpc("release_refund_emails", {
+    p_refund_ids: squareRefundIds,
+  });
+  if (error) throw error;
+  return data ?? 0;
+}
+
 export async function fetchPurchasesForUser(
   supabase: DbClient,
   userId: string,

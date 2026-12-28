@@ -14,13 +14,16 @@ export type ApplicationEmailKind =
   | "accepted"
   | "waitlisted"
   | "rejected"
-  | "offer_reminder";
+  | "offer_reminder"
+  /** Retries only: the submit action sends the first one. */
+  | "received";
 
 const KINDS: readonly string[] = [
   "accepted",
   "waitlisted",
   "rejected",
   "offer_reminder",
+  "received",
 ] satisfies ApplicationEmailKind[];
 
 export interface ClaimedApplicationEmail {
@@ -39,6 +42,8 @@ export interface ClaimedApplicationEmail {
   endsAt: string | null;
   /** The event's message for this decision; null sends the standard email. */
   message: EventDescription | null;
+  /** For `received`: when decisions are released, if still ahead. */
+  decisionsReleaseAt: string | null;
 }
 
 /** The most attempts an email gets before it is left unsent. */
@@ -80,9 +85,36 @@ export async function claimApplicationEmails(
         endsAt: row.ends_at ?? null,
         // A malformed message must not hold back the decision itself.
         message: parseDecisionMessage(row.decision_message) ?? null,
+        decisionsReleaseAt: row.decisions_release_at ?? null,
       },
     ];
   });
+}
+
+export interface ReceivedEmailClaim {
+  deliveryId: string;
+  /** When decisions are released, if that is still ahead. */
+  decisionsReleaseAt: string | null;
+}
+
+/**
+ * Records and claims the "application received" email of an application just
+ * submitted. Null when it was already recorded, so only one caller sends it;
+ * settle it with `completeApplicationEmail` or `releaseApplicationEmails`, and
+ * the job retries it if it didn't go out.
+ */
+export async function claimReceivedApplicationEmail(
+  serviceClient: DbClient,
+  applicationId: string
+): Promise<ReceivedEmailClaim | null> {
+  const { data, error } = await serviceClient.rpc("claim_received_application_email", {
+    p_application_id: applicationId,
+  });
+  if (error) throw error;
+  const row = data?.[0];
+  return row
+    ? { deliveryId: row.delivery_id, decisionsReleaseAt: row.decisions_release_at ?? null }
+    : null;
 }
 
 /**

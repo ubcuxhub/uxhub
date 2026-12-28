@@ -61,6 +61,12 @@ vi.mock("@/lib/supabase-helpers/event-applications", () => ({
   submitEventApplication: vi.fn(),
 }));
 
+vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: {} }));
+vi.mock("@/lib/supabase-helpers/application-emails", () => ({
+  claimReceivedApplicationEmail: vi.fn(),
+  completeApplicationEmail: vi.fn(),
+  releaseApplicationEmails: vi.fn(),
+}));
 vi.mock("@/lib/email/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/email/client")>()),
   sendEmail: vi.fn(async () => true),
@@ -72,6 +78,11 @@ vi.mock("@/lib/log", async (importOriginal) => ({
 
 import { EmailSendError, sendEmail } from "@/lib/email/client";
 import { log } from "@/lib/log";
+import {
+  claimReceivedApplicationEmail,
+  completeApplicationEmail,
+  releaseApplicationEmails,
+} from "@/lib/supabase-helpers/application-emails";
 import {
   fetchUserEventApplication,
   submitEventApplication,
@@ -112,6 +123,10 @@ beforeEach(() => {
     missingQuestionIds: [],
   });
   vi.mocked(sendEmail).mockResolvedValue(true);
+  vi.mocked(claimReceivedApplicationEmail).mockResolvedValue({
+    deliveryId: "delivery-1",
+    decisionsReleaseAt: null,
+  });
 });
 
 describe("submitApplication's received email", () => {
@@ -132,28 +147,42 @@ describe("submitApplication's received email", () => {
       'href="https://www.ubcuxhub.ca/portal/events/uxathon-2027/apply"'
     );
     expect(email.html).toContain("UX Hub execs will review it and let you know.");
+    expect(completeApplicationEmail).toHaveBeenCalledExactlyOnceWith({}, "delivery-1", { sent: true });
+    expect(releaseApplicationEmails).not.toHaveBeenCalled();
+  });
+
+  it("records the email before the response, so a send that never runs is retried", async () => {
+    await submitApplication(event.id, answers);
+
+    expect(claimReceivedApplicationEmail).toHaveBeenCalledExactlyOnceWith({}, "application-1");
+    expect(completeApplicationEmail).not.toHaveBeenCalled();
   });
 
   it("names the release date when it is still ahead", async () => {
+    vi.mocked(claimReceivedApplicationEmail).mockResolvedValue({
+      deliveryId: "delivery-1",
+      decisionsReleaseAt: "2099-11-26T06:45:00Z",
+    });
     await submitApplication(event.id, answers);
-    vi.mocked(fetchUserEventApplication).mockResolvedValue(
-      draft({ status: "submitted", decisions_release_at: "2099-11-26T06:45:00Z" })
-    );
     await flushAfter();
 
     const [email] = vi.mocked(sendEmail).mock.calls[0];
     expect(email.html).toContain("you’ll hear from us by Wed, Nov 25, 2099.");
   });
 
-  it("leaves out a release date that has passed", async () => {
-    await submitApplication(event.id, answers);
-    vi.mocked(fetchUserEventApplication).mockResolvedValue(
-      draft({ status: "submitted", decisions_release_at: "2020-01-01T00:00:00Z" })
-    );
-    await flushAfter();
+  it("doesn't send an email that was already recorded, or couldn't be", async () => {
+    vi.mocked(claimReceivedApplicationEmail).mockResolvedValueOnce(null);
+    expect(await submitApplication(event.id, answers)).toMatchObject({ ok: true });
 
-    const [email] = vi.mocked(sendEmail).mock.calls[0];
-    expect(email.html).toContain("UX Hub execs will review it and let you know.");
+    vi.mocked(claimReceivedApplicationEmail).mockRejectedValueOnce(new Error("down"));
+    expect(await submitApplication(event.id, answers)).toMatchObject({ ok: true });
+    expect(log.error).toHaveBeenCalledExactlyOnceWith("application.received_email_claim_failed", {
+      applicationId: "application-1",
+      errorType: "Error",
+    });
+
+    await flushAfter();
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 
   it("doesn't send when the submit RPC reports it was already submitted", async () => {
@@ -178,6 +207,7 @@ describe("submitApplication's received email", () => {
 
     expect(result).toMatchObject({ ok: false, reason: "submitted" });
     expect(submitEventApplication).not.toHaveBeenCalled();
+    expect(claimReceivedApplicationEmail).not.toHaveBeenCalled();
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
@@ -211,6 +241,38 @@ describe("submitApplication's received email", () => {
       errorType: "EmailSendError",
     });
     expect(log.error).not.toHaveBeenCalled();
+    expect(completeApplicationEmail).toHaveBeenCalledExactlyOnceWith({}, "delivery-1", {
+      sent: false,
+      errorCode: "validation_error",
+    });
+  });
+
+  it.each(["daily_quota_exceeded", "rate_limit_exceeded"])("hands it back uncounted on %s", async (code) => {
+    vi.mocked(sendEmail).mockRejectedValue(new EmailSendError(code, "Stop"));
+    await submitApplication(event.id, answers);
+    await flushAfter();
+
+    expect(releaseApplicationEmails).toHaveBeenCalledExactlyOnceWith({}, ["delivery-1"], code);
+    expect(completeApplicationEmail).not.toHaveBeenCalled();
+  });
+
+  it("hands it back uncounted without a Resend key", async () => {
+    vi.mocked(sendEmail).mockResolvedValue(false);
+    await submitApplication(event.id, answers);
+    await flushAfter();
+
+    expect(releaseApplicationEmails).toHaveBeenCalledExactlyOnceWith({}, ["delivery-1"], "NOT_CONFIGURED");
+  });
+
+  it("reports a sent email that couldn't be recorded", async () => {
+    vi.mocked(completeApplicationEmail).mockRejectedValueOnce(new Error("down"));
+    await submitApplication(event.id, answers);
+    await expect(flushAfter()).resolves.toBeUndefined();
+
+    expect(log.error).toHaveBeenCalledExactlyOnceWith("application.received_email_record_failed", {
+      applicationId: "application-1",
+      errorType: "Error",
+    });
   });
 
   it("still succeeds when the email can't be queued", async () => {
@@ -224,15 +286,5 @@ describe("submitApplication's received email", () => {
       applicationId: "application-1",
       errorType: "Error",
     });
-  });
-
-  it("still sends, undated, when the release date can't be read", async () => {
-    await submitApplication(event.id, answers);
-    vi.mocked(fetchUserEventApplication).mockRejectedValue(new Error("down"));
-    await flushAfter();
-
-    expect(sendEmail).toHaveBeenCalledTimes(1);
-    const [email] = vi.mocked(sendEmail).mock.calls[0];
-    expect(email.html).toContain("UX Hub execs will review it and let you know.");
   });
 });

@@ -68,6 +68,7 @@ function claim(n: number, overrides: Record<string, unknown> = {}) {
     startsAt: null,
     endsAt: null,
     message: null,
+    decisionsReleaseAt: null,
     ...overrides,
   };
 }
@@ -132,6 +133,20 @@ describe("sending", () => {
     mocks.claim.mockResolvedValue([claim(1, { message: [{ type: "paragraph", spans: [{ text: "Bring a laptop" }] }] })]);
     await run(request());
     expect(mocks.send.mock.calls[0][0].html).toContain("Bring a laptop");
+  });
+
+  it("retries an application received email with the words of the first send", async () => {
+    mocks.claim.mockResolvedValue([
+      claim(1, { kind: "received", offerExpiresAt: null, decisionsReleaseAt: "2026-11-26T06:45:00Z" }),
+      claim(2, { kind: "received", offerExpiresAt: null }),
+    ]);
+    await run(request());
+
+    const [dated, undated] = mocks.send.mock.calls.map(([email]) => email);
+    expect(dated.subject).toBe("We received your application to UXathon");
+    expect(dated.html).toContain("you’ll hear from us by Wed, Nov 25, 2026.");
+    expect(dated.html).toContain('href="https://www.ubcuxhub.ca/portal/events/uxathon/apply"');
+    expect(undated.html).toContain("UX Hub execs will review it and let you know.");
   });
 
   it("does nothing while student events are off", async () => {

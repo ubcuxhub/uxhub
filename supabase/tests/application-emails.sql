@@ -61,6 +61,7 @@ begin
       raise exception '% can reach application email deliveries', v_role;
     end if;
     if has_function_privilege(v_role, 'public.claim_application_emails(integer, uuid[], integer)', 'execute')
+       or has_function_privilege(v_role, 'public.claim_received_application_email(uuid)', 'execute')
        or has_function_privilege(v_role, 'public.complete_application_email(uuid, boolean, text)', 'execute')
        or has_function_privilege(v_role, 'public.release_application_emails(uuid[], text)', 'execute') then
       raise exception '% can claim or complete application emails', v_role;
@@ -68,6 +69,9 @@ begin
   end loop;
   if not has_function_privilege('service_role', 'public.claim_application_emails(integer, uuid[], integer)', 'execute') then
     raise exception 'the service role cannot claim application emails';
+  end if;
+  if not has_function_privilege('service_role', 'public.claim_received_application_email(uuid)', 'execute') then
+    raise exception 'the service role cannot record a received email';
   end if;
   if has_schema_privilege('service_role', 'application_emails', 'usage') then
     raise exception 'the service role can use the application_emails schema directly';

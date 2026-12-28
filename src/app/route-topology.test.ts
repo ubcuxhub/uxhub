@@ -37,6 +37,7 @@ const handlers = [
   "/api/internal/event-publication",
   "/api/internal/event-reminders",
   "/api/internal/purchase-receipts",
+  "/api/internal/refund-emails",
   "/api/profile-photo",
   "/api/square/webhook",
   "/api/upload-event-image",

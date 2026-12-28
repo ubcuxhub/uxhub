@@ -30,7 +30,7 @@ import {
   type ApplicationAnswers,
   type ApplicationQuestion,
 } from "./lib/application-form";
-import { sendApplicationReceivedEmail } from "./received-email";
+import { claimApplicationReceivedEmail, sendApplicationReceivedEmail } from "./received-email";
 
 /**
  * Why an action stopped. The refusals (`not_accepting`, `not_open`, `closed`,
@@ -264,16 +264,18 @@ const SUBMIT_REFUSALS: Partial<Record<SubmitApplicationStatus, string>> = {
  * Queues the "we received your application" email to send after the response.
  * Called only on `SUBMITTED`: the RPC moves a draft to submitted under a row
  * lock and answers any later submit with `NOT_DRAFT`, so a retried or
- * concurrent submit can't send it twice. The application is submitted by now,
- * so nothing here may fail the action.
+ * concurrent submit can't send it twice. It is recorded before the response,
+ * so a send that fails, or never runs, is retried by the application emails
+ * job. The application is submitted by now, so nothing here may fail the
+ * action.
  */
 async function scheduleReceivedEmail(context: Context, applicationId: string) {
   try {
+    const claim = await claimApplicationReceivedEmail(applicationId);
+    if (!claim) return;
     const origin = getHeadersOrigin(await headers());
-    const { supabase, event, user } = context;
-    after(() =>
-      sendApplicationReceivedEmail({ supabase, applicationId, event, user, origin })
-    );
+    const { event, user } = context;
+    after(() => sendApplicationReceivedEmail({ claim, applicationId, event, user, origin }));
   } catch (error) {
     log.warn("application.received_email_failed", { applicationId, ...errorFields(error) });
   }
