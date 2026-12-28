@@ -101,6 +101,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("includes the event's message", async () => {
+  mocks.claim.mockResolvedValue([claim(1, { message: [{ type: "paragraph", spans: [{ text: "Doors at 8:30" }] }] })]);
+  await run(request());
+  expect(mocks.send.mock.calls[0][0].html).toContain("Doors at 8:30");
+});
+
 describe("authentication", () => {
   it.each(["", "wrong", "test-secrex"])("rejects the wrong secret %s", async (secret) => {
     expect((await POST(request(secret))).status).toBe(401);

@@ -27,10 +27,11 @@ const event = {
 };
 const none = Object.fromEntries(EVENT_EMAILS.map((email) => [email, { sent: 0, waiting: 0, failed: 0 }])) as EventEmailStatus;
 
-function rows(changes: Partial<typeof event> = {}, options: { release?: string | null; status?: EventEmailStatus; studentEvents?: boolean } = {}) {
+function rows(changes: Partial<typeof event> = {}, options: { release?: string | null; status?: EventEmailStatus; studentEvents?: boolean; received?: boolean } = {}) {
   const groups = eventEmailGroups({
     event: { ...event, ...changes },
     decisionsReleaseAt: options.release ?? null,
+    applicationReceived: options.received ?? true,
     status: options.status ?? none,
     studentEvents: options.studentEvents ?? true,
     now,
@@ -45,6 +46,13 @@ describe("eventEmailGroups", () => {
     // A refund that happened still shows after the event becomes free.
     const refunded = { ...none, refund_issued: { sent: 1, waiting: 0, failed: 0 } };
     expect(Object.keys(rows({ requires_application: false, regular_price: 0 }, { status: refunded }))).toContain("refund_issued");
+  });
+
+  it("says Application received is off, without hiding what went out", () => {
+    expect(rows().received.idle).toBe("None yet");
+    expect(rows({}, { received: false }).received).toMatchObject({ idle: "Off", counts: none.received });
+    const sent = { ...none, received: { sent: 107, waiting: 0, failed: 0 } };
+    expect(rows({}, { received: false, status: sent }).received.counts.sent).toBe(107);
   });
 
   it("says when a known send time is, in Vancouver", () => {
@@ -106,12 +114,17 @@ describe("describeBulkUsage", () => {
 describe("eventEmailMessages", () => {
   it("reads each message with the version a save compares", () => {
     const accepted = plainDescription("Bring a laptop");
-    expect(eventEmailMessages({ accepted, rejected: "malformed" })).toEqual({
+    expect(eventEmailMessages({ accepted, rejected: "malformed", received: accepted }, { event_reminder: accepted, waitlisted: accepted })).toEqual({
       accepted: { message: accepted, version: JSON.stringify(accepted) },
       waitlisted: { message: null, version: "null" },
       rejected: { message: null, version: '"malformed"' },
+      // Each only from its own settings.
+      received: { message: null, version: "null" },
+      offer_reminder: { message: null, version: "null" },
+      registration_confirmed: { message: null, version: "null" },
+      event_reminder: { message: accepted, version: JSON.stringify(accepted) },
     });
-    expect(eventEmailMessages(undefined).accepted).toEqual({ message: null, version: "null" });
+    expect(eventEmailMessages(undefined, undefined).accepted).toEqual({ message: null, version: "null" });
   });
 });
 

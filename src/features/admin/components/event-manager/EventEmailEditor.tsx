@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import { Fragment, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -10,36 +10,50 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldLabel } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { useNavigationGuard } from "@/hooks/use-navigation-guard";
-import { DECISION_MESSAGE_LIMIT, hasMessage, isMessageTooLong, type DecisionKind } from "@/lib/decision-messages";
-import { applicationEmailCopy } from "@/lib/email/application-templates";
+import { EMAIL_MESSAGE_LIMIT, hasMessage, isMessageTooLong, type MessageEmail } from "@/lib/email-messages";
 import { descriptionText, type EventDescription } from "@/lib/event-description";
 import { cn } from "@/lib/utils";
+import { eventEmailCopy, type EventEmailContext } from "../../lib/event-email-preview";
 import type { EventEmailMessage } from "../../lib/event-emails";
 import { RichTextEditor } from "../event-form/RichTextEditor";
 import type { EventEmailsClient } from "./event-emails-client";
 
-/** What the preview and a test email say about the event. */
-export interface EventEmailContext {
-  name: string;
-  slug: string;
-  /** The event's "Confirm by"; each real email names the applicant's own deadline. */
-  confirmationDeadline: string | null;
+const PLACEHOLDERS: Record<MessageEmail, string> = {
+  received: "E.g. What happens next, or who to contact",
+  accepted: "E.g. What to bring, or a link to join the Discord",
+  waitlisted: "E.g. Other ways to get involved",
+  rejected: "E.g. Other ways to get involved",
+  offer_reminder: "E.g. Who to contact with questions",
+  registration_confirmed: "E.g. What to bring, or a link to join the Discord",
+  event_reminder: "E.g. What to bring, or how to find the room",
+};
+
+/** What the preview can't show about the real emails. */
+function previewNote(email: MessageEmail, reminderSchedule: string): string | null {
+  if (email === "accepted" || email === "offer_reminder") return "Each email shows the applicant’s own deadline.";
+  if (email === "rejected") return "Your message replaces the closing paragraph.";
+  if (email === "registration_confirmed") return "Each email shows what that person paid and their order ID.";
+  if (email === "event_reminder" && reminderSchedule === "both") return "Your message goes in both reminders.";
+  return null;
 }
+
+/** Who the preview is addressed to. */
+const READER = { first_name: "Maya", last_name: "Chen" };
 
 export interface EventEmailEditorProps {
   eventId: string;
-  event: EventEmailContext;
-  email: DecisionKind;
+  context: EventEmailContext;
+  email: MessageEmail;
   /** The email's name in the list. */
   title: string;
   loaded: EventEmailMessage;
   client: EventEmailsClient;
-  test: { sending: boolean; coolingDown: boolean; send: (email: DecisionKind, message: EventDescription | null) => void };
+  test: { sending: boolean; coolingDown: boolean; send: (email: MessageEmail, message: EventDescription | null) => void };
   onClose: () => void;
 }
 
 /** One email with a message box in it, saved on its own and live at once. Mount it to open it. */
-export function EventEmailEditor({ eventId, event, email, title, loaded: latest, client, test, onClose }: EventEmailEditorProps) {
+export function EventEmailEditor({ eventId, context, email, title, loaded: latest, client, test, onClose }: EventEmailEditorProps) {
   const router = useRouter();
   // As it was on opening: a refresh behind the dialog must not pass a newer
   // version off as the one being edited.
@@ -102,7 +116,7 @@ export function EventEmailEditor({ eventId, event, email, title, loaded: latest,
               <DialogDescription>Changes reach every email that hasn’t been sent yet.</DialogDescription>
             </DialogHeader>
             <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:-mx-6 sm:px-6 sm:py-0">
-              <EmailPreview email={email} event={event} initial={loaded.message} message={message} disabled={saving} onChange={setMessage} />
+              <EmailPreview email={email} context={context} initial={loaded.message} message={message} disabled={saving} onChange={setMessage} />
             </div>
             <DialogFooter className="grid shrink-0 grid-cols-2 gap-3 border-t border-border-subtle p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:flex sm:items-center sm:gap-2 sm:space-x-0 sm:border-0 sm:p-0">
               {error ? (
@@ -138,13 +152,13 @@ export function EventEmailEditor({ eventId, event, email, title, loaded: latest,
 }
 
 /**
- * The email as the applicant sees it, with a message box in the middle. The
- * words around it are the email's own (`applicationEmailCopy`) and can't be
+ * The email as its reader sees it, with a message box where the message goes.
+ * The words around it are the email's own (`eventEmailCopy`) and can't be
  * edited.
  */
-function EmailPreview({ email, event, initial, message, disabled, onChange }: {
-  email: DecisionKind;
-  event: EventEmailContext;
+function EmailPreview({ email, context, initial, message, disabled, onChange }: {
+  email: MessageEmail;
+  context: EventEmailContext;
   initial: EventDescription | null;
   message: EventDescription | null;
   disabled: boolean;
@@ -155,13 +169,8 @@ function EmailPreview({ email, event, initial, message, disabled, onChange }: {
   // with words in it, so clearing the box is the same as never writing one.
   const [draft, setDraft] = useState(initial);
   const text = draft ? descriptionText(draft) : "";
-  const copy = applicationEmailCopy({
-    kind: email,
-    firstName: "Maya",
-    eventName: event.name.trim() || "Untitled event",
-    offerExpiresAt: email === "accepted" ? event.confirmationDeadline : null,
-    hasCustomMessage: hasMessage(message),
-  });
+  const copy = eventEmailCopy(email, context, READER, hasMessage(message));
+  const note = previewNote(email, context.event.reminder_schedule);
 
   return <div className="space-y-3">
     <p className="text-small break-words text-muted-foreground">Subject: <span className="text-foreground">{copy.subject}</span></p>
@@ -170,18 +179,28 @@ function EmailPreview({ email, event, initial, message, disabled, onChange }: {
         {copy.hubbo && <Hubbo emotion={copy.hubbo} className="mx-auto" />}
         <p className="text-subheading break-words">{copy.heading}</p>
         <p className="break-words text-muted-foreground">{copy.intro}</p>
+        {copy.details?.length ? (
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 text-small">
+            {copy.details.map(({ label, value }) => (
+              <Fragment key={label}>
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="font-medium break-words">{value}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        ) : null}
         <Field>
-          <div className="flex justify-between gap-3"><FieldLabel id={`${uid}-label`} className="text-small font-medium">Your message (optional)</FieldLabel><span id={`${uid}-count`} className="shrink-0 text-caption text-muted-foreground">{text.length.toLocaleString("en-CA")} / {DECISION_MESSAGE_LIMIT.toLocaleString("en-CA")}</span></div>
+          <div className="flex justify-between gap-3"><FieldLabel id={`${uid}-label`} className="text-small font-medium">Your message (optional)</FieldLabel><span id={`${uid}-count`} className="shrink-0 text-caption text-muted-foreground">{text.length.toLocaleString("en-CA")} / {EMAIL_MESSAGE_LIMIT.toLocaleString("en-CA")}</span></div>
           <RichTextEditor
             id={`${uid}-message`}
             value={text}
             rich={draft}
             disabled={disabled}
             className="min-h-24"
-            placeholder={email === "accepted" ? "E.g. What to bring, or a link to join the Discord" : "E.g. Other ways to get involved"}
+            placeholder={PLACEHOLDERS[email]}
             labelledBy={`${uid}-label`}
             describedBy={`${uid}-count`}
-            invalid={text.length > DECISION_MESSAGE_LIMIT}
+            invalid={text.length > EMAIL_MESSAGE_LIMIT}
             onChange={(_text, rich) => { setDraft(rich); onChange(hasMessage(rich) ? rich : null); }}
           />
         </Field>
@@ -191,7 +210,6 @@ function EmailPreview({ email, event, initial, message, disabled, onChange }: {
         <p className="pt-2 text-caption text-muted-foreground">UBC UX Hub</p>
       </div>
     </div>
-    {email === "accepted" && <p className="text-small text-muted-foreground">Each email shows the applicant’s own deadline.</p>}
-    {email === "rejected" && <p className="text-small text-muted-foreground">Your message replaces the closing paragraph.</p>}
+    {note && <p className="text-small text-muted-foreground">{note}</p>}
   </div>;
 }

@@ -1,17 +1,16 @@
 import { formatEventDate, formatEventTime } from "@/lib/date";
 import type { ApplicationEmailKind } from "@/lib/supabase-helpers/application-emails";
-import { hasMessage, isDecisionKind } from "@/lib/decision-messages";
+import { hasMessage } from "@/lib/email-messages";
 import type { EventDescription } from "@/lib/event-description";
 
-import { ctaButton, escapeHtml, renderEmailLayout, type HubboEmotion } from "./layout";
-import { renderRichTextHtml } from "./rich-text";
+import { renderEmailCopy, type EmailCopy } from "./email-copy";
 
 /**
  * The emails applicants get: `received` right after they submit (retried by the
  * scheduled job if that send fails), and the
  * decision emails once their decision is released and a day before an offer
  * runs out (docs/event-states.md, "Application emails"). The copy is fixed and
- * says what the portal already shows; execs can add a message to a decision.
+ * says what the portal already shows; execs can add a message to each.
  */
 
 export interface ApplicationEmailInput {
@@ -30,7 +29,7 @@ export interface ApplicationEmailInput {
    * Null or absent when it isn't set.
    */
   decisionsReleaseAt?: string | null;
-  /** The event's own message for this decision. Ignored for other emails. */
+  /** The event's own message for this email. */
   message?: EventDescription | null;
 }
 
@@ -41,25 +40,9 @@ export function formatOfferDeadline(value: string) {
   return time ? `${date} at ${time} Pacific time` : `${date}`;
 }
 
-function paragraph(text: string) {
-  return `<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#4b5563;">${escapeHtml(text)}</p>`;
-}
-
 function greeting(firstName: string) {
   const name = firstName.trim();
   return name ? `Hi ${name}` : "Hi there";
-}
-
-/** An email's fixed words, in reading order. The Emails tab shows the same ones. */
-export interface ApplicationEmailCopy {
-  subject: string;
-  heading: string;
-  hubbo?: HubboEmotion;
-  intro: string;
-  /** Below the intro and any custom message. */
-  paragraphs: string[];
-  /** The button to `eventUrl`, last. */
-  button?: string;
 }
 
 /**
@@ -76,7 +59,7 @@ export function applicationEmailCopy({
 }: Pick<ApplicationEmailInput, "kind" | "firstName" | "eventName" | "offerExpiresAt" | "decisionsReleaseAt"> & {
   /** A custom message stands in for a rejection's closing words. */
   hasCustomMessage?: boolean;
-}): ApplicationEmailCopy {
+}): EmailCopy {
   const hi = greeting(firstName);
   const deadline = offerExpiresAt ? formatOfferDeadline(offerExpiresAt) : null;
 
@@ -151,24 +134,8 @@ export function renderApplicationEmail({
   message = null,
   ...input
 }: ApplicationEmailInput): { subject: string; html: string } {
-  const custom = isDecisionKind(input.kind) && hasMessage(message) ? renderRichTextHtml(message) : "";
-  const copy = applicationEmailCopy({ ...input, hasCustomMessage: custom !== "" });
-
-  return {
-    subject: copy.subject,
-    html: renderEmailLayout({
-      heading: copy.heading,
-      hubbo: copy.hubbo,
-      intro: copy.intro,
-      body: [
-        custom,
-        ...copy.paragraphs.map(paragraph),
-        // The URL is built from our own origin and an encoded slug; escaping
-        // it keeps the attribute well formed whatever it holds.
-        copy.button ? ctaButton({ label: copy.button, url: escapeHtml(eventUrl) }) : "",
-      ].join(""),
-    }),
-  };
+  const copy = applicationEmailCopy({ ...input, hasCustomMessage: hasMessage(message) });
+  return renderEmailCopy(copy, { message, buttonUrl: eventUrl });
 }
 
 /** The portal event page for `slug` on `origin` ("https://www.ubcuxhub.ca"). */

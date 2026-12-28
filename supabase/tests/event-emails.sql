@@ -17,7 +17,9 @@ begin
     'public.event_email_status(uuid)',
     'public.bulk_emails_used_today()',
     'public.save_event_decision_message(uuid, text, jsonb, jsonb)',
-    'public.save_event_reminder_schedule(uuid, text, text)'
+    'public.save_event_reminder_schedule(uuid, text, text)',
+    'public.save_event_email_message(uuid, text, jsonb, jsonb)',
+    'public.save_event_application_received(uuid, boolean, boolean)'
   ] loop
     foreach v_role in array array['anon', 'authenticated'] loop
       if has_function_privilege(v_role, v_function, 'execute') then
@@ -31,6 +33,17 @@ begin
   if has_function_privilege('service_role', 'bulk_email.used_today(uuid[])', 'execute') then
     raise exception 'the service role can call the private count directly';
   end if;
+  -- Written only through the functions above, and closed to browser roles.
+  if not (select relrowsecurity from pg_class where oid = 'public.event_email_settings'::regclass)
+    or has_table_privilege('service_role', 'public.event_email_settings', 'insert, update, delete')
+    or not has_table_privilege('service_role', 'public.event_email_settings', 'select') then
+    raise exception 'event_email_settings has the wrong access';
+  end if;
+  foreach v_role in array array['anon', 'authenticated'] loop
+    if has_table_privilege(v_role, 'public.event_email_settings', 'select, insert, update, delete') then
+      raise exception '% can reach event_email_settings', v_role;
+    end if;
+  end loop;
 end $$;
 
 insert into public.events (
@@ -121,6 +134,12 @@ begin
   insert into application_emails.deliveries (application_id, kind, key, claimed_at, attempts)
   values (pg_temp.status_application('received', 'submitted'), 'received', 'received', now() - interval '2 days', 2);
   perform pg_temp.status_is('received', 0, 0, 1, 'a late received email');
+  perform public.save_event_application_received(v_event, false, true);
+  perform pg_temp.status_is('received', 0, 0, 0, 'one the switch stopped');
+  -- It gave up before the switch, so it did fail.
+  update application_emails.deliveries set attempts = 5 where kind = 'received'
+    and application_id in (select id from public.event_applications where event_id = v_event);
+  perform pg_temp.status_is('received', 0, 0, 1, 'one that had already failed');
 
   -- A deleted account's unsent email is nobody's failure.
   update public.user_info set deleted_at = now() where email = 'rls-status-exhausted@example.test';

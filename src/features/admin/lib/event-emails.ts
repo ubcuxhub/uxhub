@@ -1,6 +1,6 @@
 import type { SaveAdminEventInput } from "../event-builder-actions";
 import { formatEventDate, formatEventTime } from "@/lib/date";
-import { DECISION_KINDS, parseDecisionMessage, type DecisionKind } from "@/lib/decision-messages";
+import { isDecisionKind, MESSAGE_EMAILS, parseEmailMessage, type MessageEmail } from "@/lib/email-messages";
 import type { EventDescription } from "@/lib/event-description";
 import type { EventRow } from "@/lib/supabase/models";
 import type { EventEmail, EventEmailCounts, EventEmailStatus } from "@/lib/supabase-helpers/event-emails";
@@ -16,18 +16,19 @@ export interface EventEmailMessage {
   version: string;
 }
 
-export type EventEmailMessages = Record<DecisionKind, EventEmailMessage>;
+export type EventEmailMessages = Record<MessageEmail, EventEmailMessage>;
 
 /**
- * The stored `decision_messages`, one by one. A malformed message reads as
- * blank, which is how the email job treats it.
+ * Each email's stored message: decisions from the application settings, the
+ * rest from the email settings. A malformed message reads as blank, which is
+ * how the senders treat it.
  */
-export function eventEmailMessages(stored: unknown): EventEmailMessages {
-  const values = stored && typeof stored === "object" ? (stored as Record<string, unknown>) : {};
+export function eventEmailMessages(decisionMessages: unknown, messages: unknown): EventEmailMessages {
   return Object.fromEntries(
-    DECISION_KINDS.map((kind) => {
-      const value = values[kind] ?? null;
-      return [kind, { message: parseDecisionMessage(value) ?? null, version: JSON.stringify(value) }];
+    MESSAGE_EMAILS.map((email) => {
+      const stored = isDecisionKind(email) ? decisionMessages : messages;
+      const value = (stored as Record<string, unknown> | null | undefined)?.[email] ?? null;
+      return [email, { message: parseEmailMessage(value) ?? null, version: JSON.stringify(value) }];
     })
   ) as EventEmailMessages;
 }
@@ -90,12 +91,15 @@ export function eventEmailsLocked(event: Pick<EmailEvent, "status" | "canceled_a
 export function eventEmailGroups({
   event,
   decisionsReleaseAt,
+  applicationReceived,
   status,
   studentEvents,
   now,
 }: {
   event: EmailEvent;
   decisionsReleaseAt: string | null;
+  /** Whether "Application received" goes out. */
+  applicationReceived: boolean;
   status: EventEmailStatus;
   studentEvents: boolean;
   now: Date;
@@ -126,7 +130,7 @@ export function eventEmailGroups({
           {
             title: "Applications",
             rows: [
-              row("received", "Application received", "When someone applies"),
+              row("received", "Application received", "When someone applies", applicationReceived ? nothing : "Off"),
               row("accepted", "Accepted", decided, scheduled(release)),
               row("waitlisted", "Waitlisted", decided, scheduled(release)),
               row("rejected", "Not accepted", decided, scheduled(release)),

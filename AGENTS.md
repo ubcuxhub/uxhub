@@ -143,8 +143,8 @@ not match it, so a stale `.env.local` cannot silently redirect a run.
   the event's header and tabs (`TabNav`) around each tab's page: `overview`,
   `agenda`, `check-in`, `teams` (shown when the event has teams),
   `review-applications` (the Applications tab, shown when the event takes
-  applications) and `emails` (what the event's emails sent, plus the decision
-  messages and reminder choice; see `docs/event-emails.md`). The tabs are listed in
+  applications) and `emails` (what the event's emails sent, plus their
+  messages and on/off choices; see `docs/event-emails.md`). The tabs are listed in
   `src/features/admin/lib/event-manager.ts`; a new tab is a line there plus its
   page in the group. The builder and the phone scanner
   (`(scanner)/…/check-in/scan`) stay outside it; the builder opens with a

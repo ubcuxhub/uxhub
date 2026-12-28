@@ -126,6 +126,7 @@ beforeEach(() => {
   vi.mocked(claimReceivedApplicationEmail).mockResolvedValue({
     deliveryId: "delivery-1",
     decisionsReleaseAt: null,
+      message: null,
   });
 });
 
@@ -162,6 +163,7 @@ describe("submitApplication's received email", () => {
     vi.mocked(claimReceivedApplicationEmail).mockResolvedValue({
       deliveryId: "delivery-1",
       decisionsReleaseAt: "2099-11-26T06:45:00Z",
+      message: null,
     });
     await submitApplication(event.id, answers);
     await flushAfter();

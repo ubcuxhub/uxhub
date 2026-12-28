@@ -1,9 +1,9 @@
 # Event emails tab
 
-Status: step 1 is built (2026-12-28): the tab, its status and usage, and the
-decision messages and reminder choice moved in from the builder. Step 2 isn't,
-so "Application received" has no switch yet and only the decision emails take a
-message ([Build order](#build-order)). How the database side works:
+Status: steps 1 and 2 are built (2026-12-28): the tab, its status and usage,
+messages for every email except refunds, and switches for "Application received"
+and reminders. Step 3 is only worth building if execs need it
+([Build order](#build-order)). How the database side works:
 `supabase/README.md`, "Event emails tab".
 
 Each event gets an **Emails** tab that lists every email the event can send,
@@ -43,22 +43,22 @@ without applications has no decision emails.
 70 of 70 application and reminder emails sent today, across all events. The rest go out after 5:00 PM.
 
 Applications
-Application received      When someone applies                 107 sent
+Application received      When someone applies                 107 sent               [on] >
 Accepted                  When decisions are released          40 sent                >
 Waitlisted                When decisions are released          20 sent                >
 Not accepted              When decisions are released          10 sent, 37 waiting    >
-Confirm your spot         24 hours before the offer expires    None yet
+Confirm your spot         24 hours before the offer expires    None yet               >
 
 Registration
-Registration confirmed    When someone registers               45 sent, 1 failed
-Event reminder            Before the event starts              Scheduled for Jan 14   [1 day before v]
+Registration confirmed    When someone registers               45 sent, 1 failed      >
+Event reminder            Before the event starts              Scheduled for Jan 14   [1 day before v] >
 Refund issued             When a refund goes through           2 sent
 ```
 
-Only a row that can be edited has a control: an arrow that opens its message, or
-the reminder's menu, which saves as it changes. "Always on" isn't written on the
+Clicking a row opens its message. "Application received" also has a switch and
+the reminder a menu; both save as they change. "Always on" isn't written on the
 others, to keep the list quiet. "Refund issued" shows for an event with a price
-or a refund. A decision with a message says "Custom message" under its name.
+or a refund. An email with a message says "Custom message" under its name.
 
 The usage line gives the reset time, midnight UTC in Vancouver. With no cap it
 shows the count alone.
@@ -68,15 +68,19 @@ shows the count alone.
 | Email | On/off | Custom message |
 | --- | --- | --- |
 | Application received | Switch, on by default | Yes |
-| Accepted, waitlisted, not accepted | Always on | Yes (built) |
+| Accepted, waitlisted, not accepted | Always on | Yes |
 | Confirm your spot | Always on | Yes |
 | Registration confirmed | Always on | Yes |
-| Event reminder | Off, 1 day, 2 hours or both (built) | Yes, one for both |
+| Event reminder | Off, 1 day, 2 hours or both | Yes, one for both |
 | Refund issued | Always on | No |
 
 People act on the always-on emails or keep them as records, so execs can't turn
 them off. "Application received" can be off because the portal already shows the
 application as submitted.
+
+While it is off, nobody who applies gets it, then or later. An email still
+waiting for a retry when it was switched off resumes if it is switched on again
+within two days of the application.
 
 ### Status
 
@@ -85,6 +89,7 @@ application as submitted.
 | Sent | Resend accepted the email. This doesn't prove it reached the inbox. |
 | Waiting | Due or being sent, or held by the cap, a retry or the next run |
 | Failed | Every attempt failed, or it became too late to send. The app won't try again. |
+| Off | "Application received" is switched off and none were sent. The reminder's menu says it instead. |
 | Scheduled for … | Has a known send time that hasn't come |
 | None yet | Nothing sent, due or scheduled ("None sent" once the event is over) |
 
@@ -96,12 +101,15 @@ off. A canceled or ended event still shows its counts, but nothing can be edited
 
 Clicking a row opens that email
 (`src/features/admin/components/event-manager/EventEmailEditor.tsx`): a preview
-with a message box in it, and **Send test to me**.
+with a message box in it, and **Send test to me**. The preview's words come from
+the templates that send the email. The message goes after the intro, or after
+the details in a registration or reminder email.
 
 - Only the message is editable: bold, italic, links and lists, up to 1,000
   characters. The app writes everything else, so a deadline, amount or link
   can't be deleted or mistyped.
-- A blank message sends the standard email.
+- A blank message sends the standard email, and so does one that can't be read.
+- Both event reminders carry the same message.
 - Each email has its own **Save**. Saving is live at once and reaches every
   email not sent yet. It never resends one.
 - Tests use the same Resend quota, so the 30-second wait between them stays.
@@ -151,7 +159,7 @@ No new log. Each email already has a record:
 - **Step 1 changes no storage.** Decision messages stay in
   `event_application_settings.decision_messages` and the reminder choice stays
   in `events.reminder_schedule`. The tab writes them through its own actions.
-- **Step 2 adds `event_email_settings`**, one row per event: `messages` (jsonb
+- **Step 2 added `event_email_settings`**, one row per event: `messages` (jsonb
   keyed by email, same format as decision messages) and
   `application_received_enabled`. Decision messages stay where they are, which
   avoids moving live data for no visible gain.
@@ -174,9 +182,9 @@ Each step is its own PR and is useful alone.
    the records the tab reads.
 1. **The tab** (done): the list, status and today's usage, with the decision messages
    and reminder choice moved in from the builder.
-2. **More control:** messages for the other emails and the "Application
+2. **More control** (done): messages for the other emails and the "Application
    received" switch.
-3. **Per-person detail, if execs need it:** who got each email, and a resend
+3. **Per-person detail, only if execs need it:** who got each email, and a resend
    button for failed ones.
 
 Tests to include: the counts match what the jobs claim, members can't call the

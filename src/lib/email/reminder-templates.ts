@@ -1,9 +1,10 @@
 import { formatEventDateTimeLines, pacificDate } from "@/lib/date";
+import type { EventDescription } from "@/lib/event-description";
 import type { ParticipantLocation } from "@/lib/location";
 import type { EventReminderKind } from "@/lib/supabase-helpers/event-reminders";
 
-import { ctaButton, escapeHtml, renderEmailLayout } from "./layout";
-import { detailRow, formatEventLocation } from "./templates";
+import { emailDetails, renderEmailCopy, type EmailCopy } from "./email-copy";
+import { formatEventLocation } from "./templates";
 
 /**
  * The reminder ticket holders get a day or two hours before an event starts
@@ -22,6 +23,8 @@ export interface EventReminderEmailInput {
   startsAt: string;
   endsAt: string | null;
   location: ParticipantLocation | null;
+  /** The event's own message, the same for both reminders. */
+  message?: EventDescription | null;
   /** When it is sent. The day-before reminder can go out up to 12 hours late. */
   now?: Date;
 }
@@ -30,7 +33,7 @@ export interface EventReminderEmailInput {
  * "Sat, Jan 9, 9:00 AM–7:00 PM Pacific time". A multi-day event shows its
  * first day and start time: the reminder is for that day.
  */
-export function formatReminderWhen(startsAt: string, endsAt: string | null) {
+export function formatReminderWhen(startsAt: string | null, endsAt: string | null) {
   const [first] = formatEventDateTimeLines(startsAt, endsAt);
   return first ? `${first.day}, ${first.time} Pacific time` : null;
 }
@@ -46,52 +49,51 @@ export function formatReminderWhere(location: ParticipantLocation | null) {
   return { where: place || null, address: location.address ?? null };
 }
 
-function paragraph(text: string) {
-  return `<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#4b5563;">${escapeHtml(text)}</p>`;
-}
-
 function greeting(firstName: string) {
   const name = firstName.trim();
   return name ? `Hi ${name}` : "Hi there";
 }
 
-export function renderEventReminderEmail({
+/**
+ * What a reminder says, sent by `renderEventReminderEmail` and shown in the
+ * event's Emails tab, where the event may have no start time yet.
+ */
+export function eventReminderCopy({
   kind,
   firstName,
   eventName,
-  eventUrl,
   startsAt,
   endsAt,
   location,
   now = new Date(),
-}: EventReminderEmailInput): { subject: string; html: string } {
+}: Omit<EventReminderEmailInput, "eventUrl" | "message" | "startsAt"> & { startsAt: string | null }): EmailCopy {
   const hi = greeting(firstName);
   const { where, address } = formatReminderWhere(location);
-  const details = [
-    detailRow("When", formatReminderWhen(startsAt, endsAt)),
-    detailRow("Where", where),
-    detailRow("Address", address),
-  ].join("");
   // Held back past midnight, the day-before reminder is about today.
-  const day = pacificDate(now.toISOString()) === pacificDate(startsAt) ? "today" : "tomorrow";
+  const day = startsAt && pacificDate(now.toISOString()) === pacificDate(startsAt) ? "today" : "tomorrow";
   const title = kind === "1d" ? `See you ${day} at ${eventName}` : `${eventName} starts soon`;
-  const intro = kind === "1d"
-    ? `${hi}, a quick reminder that ${eventName} is ${day}. Here are the details.`
-    : `${hi}, ${eventName} starts in about two hours. Here are the details.`;
 
   return {
     subject: title,
-    html: renderEmailLayout({
-      heading: title,
-      hubbo: "curious",
-      intro,
-      body: [
-        details ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px;">${details}</table>` : "",
-        paragraph("Your ticket and its QR code are on the event page. Show the code to a UX Hub exec when you check in."),
-        // The URL is built from our own origin and an encoded slug; escaping
-        // it keeps the attribute well formed whatever it holds.
-        ctaButton({ label: "View your ticket", url: escapeHtml(eventUrl) }),
-      ].join(""),
-    }),
+    heading: title,
+    hubbo: "curious",
+    intro: kind === "1d"
+      ? `${hi}, a quick reminder that ${eventName} is ${day}. Here are the details.`
+      : `${hi}, ${eventName} starts in about two hours. Here are the details.`,
+    details: emailDetails([
+      { label: "When", value: formatReminderWhen(startsAt, endsAt) },
+      { label: "Where", value: where },
+      { label: "Address", value: address },
+    ]),
+    paragraphs: ["Your ticket and its QR code are on the event page. Show the code to a UX Hub exec when you check in."],
+    button: "View your ticket",
   };
+}
+
+export function renderEventReminderEmail({
+  eventUrl,
+  message,
+  ...input
+}: EventReminderEmailInput): { subject: string; html: string } {
+  return renderEmailCopy(eventReminderCopy(input), { message, buttonUrl: eventUrl });
 }

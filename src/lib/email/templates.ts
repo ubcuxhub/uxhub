@@ -1,32 +1,10 @@
 import { formatEventDate, formatEventTime } from "@/lib/date";
+import type { EventDescription } from "@/lib/event-description";
 import { formatCents } from "@/lib/money";
 import type { EventRow, MembershipTypeRow, PurchaseRow } from "@/lib/supabase/models";
 
-import { escapeHtml, renderEmailLayout } from "./layout";
-
-/** One label/value line inside the details block. Skipped when value is empty. */
-export function detailRow(label: string, value: string | null | undefined) {
-  if (!value) return "";
-
-  return `<tr>
-    <td style="padding:6px 16px 6px 0;color:#6b7280;font-size:14px;">${escapeHtml(label)}</td>
-    <td style="padding:6px 0;color:#111827;font-size:14px;font-weight:500;">${escapeHtml(value)}</td>
-  </tr>`;
-}
-
-/**
- * The street address, linked to its map when the event has an http(s) map
- * link. No address, no row: the map link alone is not an address.
- */
-function addressRow(address: string | null | undefined, mapUrl: string | null | undefined) {
-  if (!address?.trim()) return "";
-  if (!mapUrl || !/^https?:\/\//i.test(mapUrl)) return detailRow("Address", address);
-
-  return `<tr>
-    <td style="padding:6px 16px 6px 0;color:#6b7280;font-size:14px;">Address</td>
-    <td style="padding:6px 0;color:#111827;font-size:14px;font-weight:500;"><a href="${escapeHtml(mapUrl)}" style="color:#111827;">${escapeHtml(address)}</a></td>
-  </tr>`;
-}
+import { detailRow, emailDetails, renderEmailCopy, type EmailCopy } from "./email-copy";
+import { renderEmailLayout } from "./layout";
 
 /** "Orchard Commons 1001": a building and room, either of which may be blank. */
 export function formatEventLocation(
@@ -77,71 +55,67 @@ export function renderMembershipConfirmationEmail({
   };
 }
 
-export function renderEventConfirmationEmail({
+type ConfirmationEvent = Pick<
+  EventRow,
+  | "ends_at"
+  | "location_address"
+  | "location_address_url"
+  | "location_building"
+  | "location_room"
+  | "name"
+  | "starts_at"
+>;
+
+/**
+ * What a ticket's confirmation says, sent by `renderEventConfirmationEmail` and
+ * shown in the event's Emails tab.
+ */
+export function eventConfirmationCopy({
   event,
   purchase,
   userName,
 }: {
-  event: Pick<
-    EventRow,
-    | "ends_at"
-    | "location_address"
-    | "location_address_url"
-    | "location_building"
-    | "location_room"
-    | "name"
-    | "starts_at"
-  >;
-  purchase: Pick<
-    PurchaseRow,
-    "amount_cents" | "created_at" | "currency" | "id"
-  >;
+  event: ConfirmationEvent;
+  purchase: Pick<PurchaseRow, "amount_cents" | "currency" | "id">;
   userName: string;
-}) {
-  return {
-    html: renderEmailLayout({
-      heading: "You’re registered",
-      hubbo: "excited",
-      intro: `Hi ${userName}, your ticket for ${event.name} is confirmed. Here are the details.`,
-      body: `<table role="presentation" cellpadding="0" cellspacing="0">${renderEventDetailRows(
-        event,
-        purchase,
-      )}</table>`,
-    }),
-    subject: `You’re registered for ${event.name}`,
-  };
-}
-
-function renderEventDetailRows(
-  event: Pick<
-    EventRow,
-    | "ends_at"
-    | "location_address"
-    | "location_address_url"
-    | "location_building"
-    | "location_room"
-    | "name"
-    | "starts_at"
-  >,
-  purchase: Pick<
-    PurchaseRow,
-    "amount_cents" | "created_at" | "currency" | "id"
-  >,
-) {
+}): EmailCopy {
   const timeRange = [
     formatEventTime(event.starts_at),
     formatEventTime(event.ends_at),
   ]
     .filter(Boolean)
     .join(" – ");
-  const location = formatEventLocation(event.location_building, event.location_room);
+  const mapUrl = event.location_address_url;
 
-  return [
-    detailRow("Date", formatEventDate(event.starts_at)),
-    detailRow("Time", timeRange),
-    detailRow("Location", location),
-    addressRow(event.location_address, event.location_address_url),
-    detailRow("Amount paid", formatCents(purchase.amount_cents, { currency: purchase.currency })),
-    detailRow("Order ID", purchase.id),
-  ].join("");
+  return {
+    subject: `You’re registered for ${event.name}`,
+    heading: "You’re registered",
+    hubbo: "excited",
+    intro: `Hi ${userName}, your ticket for ${event.name} is confirmed. Here are the details.`,
+    details: emailDetails([
+      { label: "Date", value: formatEventDate(event.starts_at) },
+      { label: "Time", value: timeRange },
+      { label: "Location", value: formatEventLocation(event.location_building, event.location_room) },
+      // Linked to its map when that is an http(s) link. No address, no row: the
+      // map link alone is not an address.
+      {
+        label: "Address",
+        value: event.location_address?.trim() ? event.location_address : null,
+        ...(mapUrl && /^https?:\/\//i.test(mapUrl) ? { href: mapUrl } : {}),
+      },
+      { label: "Amount paid", value: formatCents(purchase.amount_cents, { currency: purchase.currency }) },
+      { label: "Order ID", value: purchase.id },
+    ]),
+    paragraphs: [],
+  };
+}
+
+export function renderEventConfirmationEmail({
+  message,
+  ...input
+}: Parameters<typeof eventConfirmationCopy>[0] & {
+  /** The event's own message, below the details. */
+  message?: EventDescription | null;
+}) {
+  return renderEmailCopy(eventConfirmationCopy(input), { message });
 }

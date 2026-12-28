@@ -1,3 +1,5 @@
+import { parseEmailMessage } from "@/lib/email-messages";
+import type { EventDescription } from "@/lib/event-description";
 import type { ParticipantLocation } from "@/lib/location";
 
 import type { DbClient } from "./types";
@@ -38,6 +40,8 @@ export interface ClaimedEventReminder {
   endsAt: string | null;
   /** The holder's view of the first day's location, unrestricted. */
   location: ParticipantLocation | null;
+  /** The event's message for its reminders; null sends the standard email. */
+  message: EventDescription | null;
 }
 
 /** The most attempts a reminder gets before it is left unsent. */
@@ -92,6 +96,8 @@ export async function claimEventReminders(
         startsAt: row.starts_at,
         endsAt: row.ends_at ?? null,
         location: parseLocation(row.location),
+        // A malformed message must not hold back the reminder itself.
+        message: parseEmailMessage(row.message) ?? null,
       },
     ];
   });
