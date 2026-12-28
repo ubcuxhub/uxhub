@@ -58,7 +58,6 @@ export const BUILDER_DEFAULTS = {
   starts_at: "",
   ends_at: "",
   max_capacity: "",
-  reminder_schedule: "1d",
   image_url: "",
   registration_opens_at: "",
   registration_closes_at: "",
@@ -75,7 +74,6 @@ export const BUILDER_DEFAULTS = {
   requires_application: false,
   decisions_release_at: "",
   confirmation_deadline: "",
-  decision_messages: { accepted: null, waitlisted: null, rejected: null },
 } as const;
 
 /** The version-1 working document a builder save would send for the draft. */

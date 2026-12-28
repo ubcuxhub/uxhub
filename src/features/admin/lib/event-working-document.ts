@@ -4,9 +4,7 @@ import type { CheckInSessionDraft } from "@/features/admin/types";
 import { ResponseType, type ApplicationQuestionTemplate } from "@/features/events/types";
 import { defaultFormState, type EventFormState, type MentorDraft, type SponsorDraft } from "../components/event-form/event-form-schema";
 import { parseEventDescription, descriptionText } from "@/lib/event-description";
-import { parseDecisionMessages } from "@/lib/decision-messages";
 import { shortOverviewTooLong } from "./event-overview";
-import { isReminderSchedule } from "@/lib/supabase-helpers/event-reminders";
 
 export interface EventWorkingDocument {
   version: 1;
@@ -48,13 +46,9 @@ export function parseWorkingDocument(input: unknown): EventWorkingDocument {
       if (value !== null) parseDateLocationDraft(value);
     } else if (key === "description_rich") {
       if (value !== null && !parseEventDescription(value)) throw new Error("Invalid long overview formatting.");
-    } else if (key === "decision_messages") {
-      if (!parseDecisionMessages(value)) throw new Error("Invalid decision email message.");
     } else if (typeof value !== typeof initial) throw new Error("Invalid draft field.");
   }
   if (!["disabled", "hosted", "external"].includes(state.marketing_mode) || !["legacy", "free", "paid"].includes(state.pricing_mode)) throw new Error("Invalid draft configuration.");
-  // Documents saved before reminders existed take the default, "off".
-  if (!isReminderSchedule(state.reminder_schedule)) throw new Error("Invalid draft configuration.");
   if (shortOverviewTooLong(state.short_description) || state.description.length > 3000) throw new Error("Overview exceeds its character limit.");
   if (state.description_rich && descriptionText(state.description_rich) !== state.description) throw new Error("Invalid long overview formatting.");
   for (const key of ["image_url", "header_image_url"] as const) {
@@ -69,5 +63,7 @@ export function parseWorkingDocument(input: unknown): EventWorkingDocument {
   for (const question of document.applicationTemplate) {
     if ((question.clientKey !== undefined && typeof question.clientKey !== "string") || typeof question.question !== "string" || typeof question.description !== "string" || !Object.values(ResponseType).includes(question.response) || typeof question.is_required !== "boolean" || (question.id !== undefined && typeof question.id !== "string") || (!Array.isArray(question.response_options) || question.response_options.some(value => typeof value !== "string")) || (question.max_char_limit !== "" && (typeof question.max_char_limit !== "number" || !Number.isFinite(question.max_char_limit)))) throw new Error("Invalid draft question.");
   }
+  // Keeps only the builder's own fields. Older documents also hold the decision
+  // messages and reminder choice, which now belong to the Emails tab.
   return { ...document, formState: Object.fromEntries(Object.keys(defaultFormState).map(key => [key, state[key as keyof EventFormState]])) as unknown as EventFormState };
 }

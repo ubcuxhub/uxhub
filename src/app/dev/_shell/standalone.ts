@@ -25,7 +25,7 @@ export const STANDALONE = {
     path: "/dev/templates",
     title: "Templates",
     description:
-      "Whole pages assembled from the components on fixture data: the events list, event detail, event builder, the proposed application review pages, member setup, and the Settings Profile tab.",
+      "Whole pages assembled from the components on fixture data: the events list, event detail, event builder, the proposed application review pages, the event's emails, member setup, and the Settings Profile tab.",
     spec: "§4.4",
     layout: "page",
     // `<id>-frame` (the mobile iframe) is understood too, but not listed.
@@ -35,6 +35,11 @@ export const STANDALONE = {
       "event-builder",
       "applications",
       "application-review",
+      "emails",
+      "emails-failed",
+      "emails-draft",
+      "emails-no-applications",
+      "emails-unlimited",
       "setup-about",
       "setup-dietary",
       "setup-photo",

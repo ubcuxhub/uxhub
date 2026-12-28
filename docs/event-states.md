@@ -427,19 +427,21 @@ limits: supabase/README.md, "Application emails" and "Daily bulk email cap"):
 
 #### Decision email messages
 
-Under Applications, the builder's **Decision emails** card shows the accepted,
-waitlisted and rejected emails with a message box in each: bold, italic, links
-and lists, up to 1,000 characters. The words around the box come from
+In the event manager's **Emails** tab ([event-emails.md](event-emails.md)), the
+accepted, waitlisted and rejected emails each open with a message box in them:
+bold, italic, links and lists, up to 1,000 characters. The words around the box come from
 `applicationEmailCopy`, which the sent email uses too, and can't be edited, so
 the decision, the deadline and the link are always the app's own.
 
 - The message goes between the intro and the closing words. In a rejection it
   replaces the closing paragraph. Left blank, the standard email goes out.
-- Messages save with the event form, to
+- Each message has its own **Save**, live at once, to
   `event_application_settings.decision_messages` (staff-read). The job reads
   them when it claims an email, so an edit reaches every email not sent yet.
+  A save is refused when someone else changed the message first, and once the
+  event is canceled or over. The builder can't change them.
 - The offer reminder never carries the message.
-- **Send test to me** emails the open tab, saved or not, to the signed-in exec
+- **Send test to me** emails the open message, saved or not, to the signed-in exec
   alone, with "[Test]" in the subject. It counts toward Resend's daily quota.
 
 Drafts belong to the applicant alone:

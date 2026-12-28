@@ -12,8 +12,8 @@ import { isUuid } from "@/lib/uuid";
 
 /**
  * The event manager: one event's header and tabs (Overview, Agenda, Check-in,
- * Teams, Applications) around the tab's page. A route group, so it wraps the tabs
- * but not the builder (`[event]/edit`), and the URLs stay as they were.
+ * Teams, Applications, Emails) around the tab's page. A route group, so it wraps
+ * the tabs but not the builder (`[event]/edit`), and the URLs stay as they were.
  * The tabs are listed in `src/features/admin/lib/event-manager.ts`.
  *
  * It is the record drawer's full page (`RecordPage`), so it wears the

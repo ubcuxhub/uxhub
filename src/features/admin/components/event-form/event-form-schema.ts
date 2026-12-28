@@ -1,4 +1,3 @@
-import { DECISION_KINDS, DECISION_MESSAGE_LIMIT, EMPTY_DECISION_MESSAGES, isMessageTooLong, type DecisionMessages } from "@/lib/decision-messages";
 import { eventContentProblem, type EventContent } from "../../lib/event-content";
 import { dateLocationIssues, emptyAgendaDay, emptyLocation, type EventDateLocationDraft } from "../../lib/event-date-location";
 import { parseEventDescription, type EventDescription } from "@/lib/event-description";
@@ -20,7 +19,6 @@ import type {
 } from "@/features/admin/types";
 import { APPLICATION_FILE_MAX_BYTES } from "@/lib/supabase-helpers/application-files";
 import { windowLabels } from "../../lib/event-registration-window";
-import { isReminderSchedule, type ReminderSchedule } from "@/lib/supabase-helpers/event-reminders";
 import {
   datetimeLocalToTimestamptz,
   timestamptzToDatetimeLocal,
@@ -58,8 +56,6 @@ export interface EventFormState {
   starts_at: string;
   ends_at: string;
   max_capacity: string;
-  /** Reminder emails to ticket holders before the event starts. */
-  reminder_schedule: ReminderSchedule;
   image_url: string;
   registration_opens_at: string;
   registration_closes_at: string;
@@ -76,8 +72,6 @@ export interface EventFormState {
   requires_application: boolean;
   decisions_release_at: string;
   confirmation_deadline: string;
-  /** The messages execs add to the decision emails. */
-  decision_messages: DecisionMessages;
 }
 
 export interface MentorDraft {
@@ -133,9 +127,6 @@ export const defaultFormState: EventFormState = {
   starts_at: "",
   ends_at: "",
   max_capacity: "",
-  // Off for anything saved before reminders existed; a new event starts at a
-  // day before (getInitialFormState).
-  reminder_schedule: "off",
   image_url: "",
   registration_opens_at: "",
   registration_closes_at: "",
@@ -152,13 +143,11 @@ export const defaultFormState: EventFormState = {
   requires_application: false,
   decisions_release_at: "",
   confirmation_deadline: "",
-  decision_messages: EMPTY_DECISION_MESSAGES,
 };
 
 export function getInitialFormState(): EventFormState {
   return {
     ...defaultFormState,
-    reminder_schedule: "1d",
     date_location: { version: 2, automatic: true, audience: "everyone", location: emptyLocation(), dates: [emptyAgendaDay()] },
   };
 }
@@ -195,7 +184,6 @@ export function formStateFromEvent(event: EventRow): EventFormState {
     starts_at: timestamptzToDatetimeLocal(event.starts_at),
     ends_at: timestamptzToDatetimeLocal(event.ends_at),
     max_capacity: String(event.max_capacity ?? ""),
-    reminder_schedule: isReminderSchedule(event.reminder_schedule) ? event.reminder_schedule : "off",
     image_url: event.image_url ?? "",
     registration_opens_at: timestamptzToDatetimeLocal(
       event.registration_opens_at
@@ -216,7 +204,6 @@ export function formStateFromEvent(event: EventRow): EventFormState {
     requires_application: event.requires_application,
     decisions_release_at: "",
     confirmation_deadline: "",
-    decision_messages: EMPTY_DECISION_MESSAGES,
   };
 }
 
@@ -381,9 +368,6 @@ export function validateEventForm(
   for (const [index, message] of Object.entries(questionErrors)) add("applications", Number(index) < 0 ? "builder-applications" : `question_${index}`, message, true);
   add("teams", "builder-teams", teamSettingsProblem(formState));
   add("applications", "builder-applications", applicationTimingProblem(formState));
-  for (const kind of DECISION_KINDS) {
-    if (isMessageTooLong(formState.decision_messages[kind])) add("applications", `decision-message-${kind}`, `The ${kind} email’s message must be ${DECISION_MESSAGE_LIMIT.toLocaleString("en-CA")} characters or fewer.`);
-  }
   if (formState.content) {
     const content = formState.content;
     for (const section of content.sections) {
