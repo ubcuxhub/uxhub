@@ -1,18 +1,13 @@
 import { flush } from "@sentry/nextjs";
 
 import { EmailSendError, sendEmail } from "@/lib/email/client";
+import { EMAIL_STOP_CODES } from "@/lib/email/stop-codes";
 import { FLAGS } from "@/lib/flags";
 import { verifyCronSignature } from "@/lib/http/cron-signature";
 import { errorFields, log } from "@/lib/log";
 
 /** Resend allows a few requests a second; stay under it. */
 const SEND_INTERVAL_MS = 600;
-/** Resend errors that mean "stop for now", not "this email is bad". */
-const STOP_CODES = new Set([
-  "rate_limit_exceeded",
-  "daily_quota_exceeded",
-  "monthly_quota_exceeded",
-]);
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -97,7 +92,7 @@ export async function runEmailDeliveryCron<Claim extends { email: string; attemp
       if (outcome === "stop") stopped = "NOT_CONFIGURED";
     } catch (error) {
       const code = error instanceof EmailSendError ? error.code : "SEND_FAILED";
-      if (STOP_CODES.has(code)) {
+      if (EMAIL_STOP_CODES.has(code)) {
         outcome = "stop";
         stopped = code;
       } else {

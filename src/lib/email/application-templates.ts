@@ -7,15 +7,15 @@ import { ctaButton, escapeHtml, renderEmailLayout, type HubboEmotion } from "./l
 import { renderRichTextHtml } from "./rich-text";
 
 /**
- * The emails applicants get: `received` right after they submit, and the
+ * The emails applicants get: `received` right after they submit (retried by the
+ * scheduled job if that send fails), and the
  * decision emails once their decision is released and a day before an offer
  * runs out (docs/event-states.md, "Application emails"). The copy is fixed and
  * says what the portal already shows; execs can add a message to a decision.
  */
 
 export interface ApplicationEmailInput {
-  /** `received` is sent on submit; the rest by the scheduled decision job. */
-  kind: ApplicationEmailKind | "received";
+  kind: ApplicationEmailKind;
   firstName: string;
   eventName: string;
   /**

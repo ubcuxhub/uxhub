@@ -291,7 +291,9 @@ business days a bank takes, "Your ticket … is no longer valid" when the ticket
 is gone, and a link to their purchase history. `purchase_refund_emails` keys
 each send on Square's refund ID: every webhook pass that sees the refund tries,
 an atomic claim on `email_attempted_at` lets one send, a failed send releases
-the claim for the next delivery, and `email_sent_at` ends it. The send runs
+the claim for the next delivery, and `email_sent_at` ends it. One that never
+went out is also retried by a scheduled job for three days (supabase/README.md,
+"Refund email retries"). The send runs
 after the response and never fails the webhook (`payment.refund_email_failed`
 at `warn`). Refunds that last changed more than seven days ago are not
 emailed, so a refund from before these emails existed stays quiet when a later
@@ -385,12 +387,14 @@ move into the future (`EVENT_SETTINGS_CONFLICT`).
 
 Applicants get plain emails through Resend
 (`src/lib/email/application-templates.ts`). The copy is fixed, apart from the
-message execs can add to a decision ([below](#decision-email-messages)). A production-only job sends
-them within about five minutes of becoming due, up to a daily cap (setup and
+message execs can add to a decision ([below](#decision-email-messages)).
+"Application received" goes out right after submission. A production-only job
+sends the others within about five minutes of becoming due, up to a daily cap (setup and
 limits: supabase/README.md, "Application emails" and "Daily bulk email cap"):
 
 | Email | Sent when |
 | --- | --- |
+| Application received (button to the submitted application) | The application is submitted. If that send fails, the job retries it for two days, or until the applicant can see a decision |
 | Accepted ("You're in", confirm by the deadline, button to the portal event page) | The decision is `accepted` and released, and the offer hasn't expired |
 | Waitlisted (a spot that opens up shows in the portal) | The decision is `waitlisted` and released |
 | Not selected | The decision is `rejected` and released |
@@ -402,20 +406,24 @@ limits: supabase/README.md, "Application emails" and "Daily bulk email cap"):
   gets its own reminder.
 - Decision emails, offer reminders and event reminders share a cap of 70 a day
   (UTC), so a large release goes out over several days: offer reminders first,
-  then accepted, waitlisted and rejected. The portal shows every decision from
+  then accepted, waitlisted and rejected, then application received retries.
+  Application received emails sent on submission aren't held back but count
+  toward the 70. The portal shows every decision from
   the moment of release.
 - Nothing is sent for a canceled event, an event that has ended, an event that
   no longer requires applications, a deleted account, or an applicant who
-  already has a ticket. Before release nothing is sent, so decisions changed
+  already has a ticket. Before release no decision is sent, so decisions changed
   before then send only the final one.
 - A draft (unpublished) event emails staff (admins and managers) only, so
   execs can test the whole flow before publishing. A member's decision on an
   event that went back to Draft isn't sent: the page it links to is a 404 to
   them.
-- No email when an offer expires, and none when an application is submitted.
+- An application received retry goes out the same way whether the application is
+  undecided or has a decision that isn't released, so it gives nothing away.
+- No email when an offer expires.
 - Decisions released before the job shipped were marked sent when it
   deployed, so nobody got an email for them.
-- Nothing is sent while student events are off (`FLAGS.studentEvents`).
+- The job sends nothing while student events are off (`FLAGS.studentEvents`).
 
 #### Decision email messages
 

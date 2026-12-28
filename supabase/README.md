@@ -194,6 +194,7 @@ helper file, and fix it in one place.
 | `membership_types`            | `src/lib/supabase-helpers/memberships.ts`         |
 | `membership_awards` / `membership_award_months` / `membership_history_coverage` | `src/lib/supabase-helpers/admin-dashboard.ts` (aggregate reads), `membership-history.ts` (trusted fulfillment) |
 | `purchases`                   | `src/lib/supabase-helpers/purchases.ts` (receipt retries go through RPCs) |
+| `purchase_refund_emails`      | `src/lib/supabase-helpers/purchases.ts` (retries go through RPCs) |
 | `square_webhook_events`       | `src/lib/supabase-helpers/purchases.ts`           |
 | `app_settings`                | `src/lib/supabase-helpers/app-settings.ts`        |
 | `user_info` (service-role)    | `src/lib/supabase-helpers/admin-server.ts`        |
@@ -458,6 +459,26 @@ unpublished event; members on an event that went back to Draft still get
 nothing. That migration has no backfill: decisions already released to staff
 on a draft send on the job's next run.
 
+**Application received** emails are in the same queue as the kind `received`
+(`*_retry_received_and_refund_emails.sql`), but the submit action sends them:
+
+- Before it responds, the action records and claims the delivery with
+  `claim_received_application_email(p_application_id)` (service role only, one
+  row per application ever), then sends after the response, uncapped, and
+  completes or releases it. An email it can't record isn't sent, since an
+  unrecorded send could go out twice; that logs
+  `application.received_email_claim_failed` (error).
+- The job only retries rows that exist and weren't sent, so applications
+  submitted before the migration never get one. The first send counts as one of
+  the five attempts, unless a rate limit, a quota or a missing key stopped it.
+- Retries go last, under the daily cap, with the same words: the release date is
+  named while it is still ahead.
+- They stop two days after submission, or once the applicant can see a decision
+  (`application_emails.reads_as_submitted`). A decision that isn't released yet
+  changes nothing about the email or when it goes, so neither gives it away.
+- If a function dies after Resend accepts an email, or can't record the send,
+  the job retries it once the claim is 15 minutes old, so it can arrive twice.
+
 Preview deploys share the production database, so the job calls only the URL in
 Vault, and only production has it. `/api/internal/application-emails` checks
 the signature within five minutes of server time, returns `{"skipped":"flag"}`
@@ -467,7 +488,7 @@ apart, through `sendEmail`. On Resend's `rate_limit_exceeded`,
 stops until the next run. The [daily bulk email cap](#daily-bulk-email-cap)
 normally stops it first, so a large release can take more than a day to drain:
 offer reminders go first, then accepted, waitlisted and rejected decisions,
-each by submission time.
+then application received retries, each by submission time.
 
 To turn it on, before the student-events flag goes on in production:
 
@@ -581,8 +602,8 @@ limit 50;
 ### Daily bulk email cap
 
 Resend's free plan allows 100 emails a day for everything, reset at midnight
-UTC (5 PM in Vancouver). Decision emails, offer reminders and event reminders
-together stop at 70 per UTC day, which leaves room for receipts and other
+UTC (5 PM in Vancouver). Decision emails, offer reminders, application received
+retries and event reminders together stop at 70 per UTC day, which leaves room for receipts and other
 single emails. What is held back goes out after the reset, unless it is stale
 by then.
 
@@ -595,6 +616,8 @@ by then.
 - `bulk_email.allowance` counts what both delivery tables sent since midnight
   UTC plus claims under 15 minutes old. Both claims take the same transaction
   lock before counting, so two jobs running at once can't pass the cap together.
+- An application received email sent right after submission is never held back,
+  but it is recorded in the same table, so it uses up the day's allowance.
 - A deleted application or a voided ticket takes its delivery rows with it, so
   those sends stop counting. The room above 70 covers that.
 - The first queue to run takes what is left. While a large release drains, it
@@ -643,8 +666,37 @@ Logs: `payment.receipt_retry_sent` (info), `payment.receipt_retry_failed` and
 (error). To try an abandoned receipt again within its three days, set
 `confirmation_email_attempts = 0, confirmation_email_retry_at = null`.
 
-Refund emails have no such job: a failed one is retried only by a later Square
-webhook.
+### Refund email retries
+
+Refund emails go out from Square's webhook (docs/event-states.md, "Refunds").
+When that send fails and no later webhook repeats it, the `retry-refund-emails`
+pg_cron job, every ten minutes, sends it, the same way as the receipts. It is
+due (`refund_emails.is_due`) when its `purchase_refund_emails` row:
+
+- was created between ten minutes and three days ago. The webhook creates the
+  row only for a completed refund it is about to email, so a refund that
+  shouldn't be emailed has no row and is never picked up. If the function dies
+  before it creates the row, only a later webhook sends the email;
+- has no `email_sent_at`, and no `email_attempted_at` from the last 15 minutes.
+  That column is the claim the webhook takes too, so the two never send at once.
+  An older one was left by a function that died, or that sent the email and
+  couldn't record it, in which case the buyer gets it twice.
+
+Deleted accounts are skipped. `claim_refund_emails(p_limit, p_refund_ids)`,
+`complete_refund_email(p_refund_id, p_sent)` and
+`release_refund_emails(p_refund_ids)` are service role only. Attempts
+(`email_attempts`, `email_retry_at`), quota stops, the cap and
+`FLAGS.studentEvents` work as they do for receipts.
+
+There is nothing to set up: the job signs `refund-emails:<unix-seconds>` with
+`application_emails_secret`, in `x-refund-emails-signature` and
+`x-refund-emails-timestamp`, and calls `/api/internal/refund-emails` on the host
+of `application_emails_url`.
+
+Logs: `payment.refund_email_retry_sent` (info), `payment.refund_email_retry_failed`
+and `payment.refund_email_retry_paused` (warn), and
+`payment.refund_email_retry_abandoned`, `payment.refund_email_retry_claim_failed`
+and `payment.refund_email_retry_record_failed` (error).
 
 ### General rules
 

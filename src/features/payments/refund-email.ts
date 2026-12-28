@@ -24,10 +24,10 @@ import type { EmailableRefund } from "./fulfillment-rules";
 /**
  * Best-effort "your refund is on its way" email, one per completed Square
  * refund (a purchase can take several partial ones). The refund sync calls it
- * on every pass that sees the refund completed, so a send that failed is
- * retried by a later webhook delivery; an atomic claim on the refund's row
- * keeps repeated and concurrent passes to one send. Never throws: the refund
- * has already been recorded by this point.
+ * on every pass that sees the refund completed, and the retry job
+ * (`/api/internal/refund-emails`) sends one that never went out; an atomic
+ * claim on the refund's row keeps repeated and concurrent passes to one send.
+ * Never throws: the refund has already been recorded by this point.
  *
  * `origin` is the site the buyer's purchase history link points at; null
  * leaves the link out rather than skipping the email.
@@ -49,7 +49,7 @@ export async function sendRefundIssuedEmail(
 
     let sent = false;
     try {
-      const rendered = await renderForPurchase(adminDb, purchaseId, refund, origin);
+      const rendered = await renderRefundEmail(adminDb, purchaseId, refund, origin);
       if (!rendered) return;
       sent = await sendEmail(rendered);
     } finally {
@@ -76,10 +76,11 @@ export async function sendRefundIssuedEmail(
   }
 }
 
-async function renderForPurchase(
+/** The email for one refund, or null when there is nobody or nothing to name. */
+export async function renderRefundEmail(
   adminDb: SupabaseClient<Database>,
   purchaseId: string,
-  refund: EmailableRefund,
+  refund: Pick<EmailableRefund, "amountCents" | "currency">,
   origin: string | null
 ) {
   const purchase = await fetchPurchaseById(adminDb, purchaseId);

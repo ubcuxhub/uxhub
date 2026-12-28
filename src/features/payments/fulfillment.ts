@@ -904,7 +904,7 @@ async function syncPurchaseRefunds(
   /**
    * Scheduled on every pass that sees a completed refund, not only the one
    * that recorded it, so a send that failed earlier is retried by a later
-   * delivery; the claim on each refund's row keeps it to one send. It runs
+   * delivery, or by the refund email retry job; the claim on each refund's row keeps it to one send. It runs
    * after the response, when the refund recorded above is committed. While
    * Square's own refunded total lags its refund list, the amount recorded is
    * short of the refunds, so the emails wait for the delivery that catches up.
