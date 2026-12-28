@@ -5,8 +5,9 @@ import { requireManager } from "@/lib/auth/guards";
 import { log } from "@/lib/log";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import type { Json } from "@/lib/supabase/database.types";
 import type { RoleAccess, UserInfoRow, UserInfoUpdate } from "@/lib/supabase/models";
-import { ActiveProfileNotFoundError, fetchActiveProfile, saveAdminProfile } from "@/lib/supabase-helpers/admin-user-profile";
+import { ActiveProfileNotFoundError, fetchActiveProfile } from "@/lib/supabase-helpers/admin-user-profile";
 import { fetchMembershipTypeById } from "@/lib/supabase-helpers/memberships";
 import { normalizeInterests, validateBirthDate } from "./lib/user-profile";
 import { managerUserUpdate, refusing, UserEditRefusal } from "./lib/manager-user-update";
@@ -61,7 +62,25 @@ export async function saveManagerUserDetailsAction(userId: string, changes: Reco
   await requireManager();
   if (!userId) throw new Error("A user id is required.");
   try {
-    const user = await saveAdminProfile(supabaseAdmin, userId, await managerUserPatch(userId, changes));
+    const patch = await managerUserPatch(userId, changes);
+    // Through the manager's own session rather than the service role: the
+    // audit trigger reads its actor from the transaction that writes the row,
+    // and a service-role request carries no session for it to read. The
+    // function is SECURITY DEFINER and re-checks the caller, the columns, and
+    // the sign-in-email rule itself.
+    const supabase = await createClient();
+    const { error: writeError } = await supabase.rpc("admin_update_user_info", {
+      p_user_id: userId,
+      p_patch: patch as Json,
+    });
+    // The function raises no_data_found for a deleted or missing profile;
+    // the drawer shows that as a refusal, the same as before the write moved.
+    if (isPostgrestError(writeError) && writeError.code === "P0002") {
+      throw new ActiveProfileNotFoundError();
+    }
+    if (writeError) throw writeError;
+
+    const user = await fetchActiveProfile(supabaseAdmin, userId);
     revalidatePath("/admin/users", "layout");
     return { ok: true, user };
   } catch (error) {
