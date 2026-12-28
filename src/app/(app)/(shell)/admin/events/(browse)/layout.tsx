@@ -6,16 +6,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { TableCard } from "@/components/ui/table";
 import { PageContainer } from "@/components/shared/PageContainer";
 import { RecordFrame, RecordList } from "@/components/shared/RecordDrawer";
-import {
-  AdminEventsTable,
-  type AdminEventTableRow,
-} from "@/features/admin/components/AdminEventsTable";
-import { registrationWindow } from "@/features/admin/lib/event-registration-window";
+import { AdminEventsTable } from "@/features/admin/components/AdminEventsTable";
 import { requireAdmin } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAdminEventTableRows } from "@/lib/supabase-helpers/admin-events";
 import { fetchEvents } from "@/lib/supabase-helpers/events";
-import { fetchSubmittedApplicationCounts } from "@/lib/supabase-helpers/event-application-review-counts";
-import { fetchEventSeatCounts } from "@/lib/supabase-helpers/event-tickets";
 
 const CREATE_EVENT_HREF = "/admin/events/create-new";
 
@@ -37,26 +32,7 @@ export default async function AdminEventsLayout({ children }: { children: React.
       orderBy: "created_at",
       ascending: false,
     });
-  // One aggregate call rather than a head-count per event: the per-event form
-  // meant a thirty-event dashboard opened thirty concurrent PostgREST requests.
-  const seatCounts = await fetchEventSeatCounts(
-    supabase,
-    events.map((event) => event.id)
-  );
-
-  // Likewise one query for every application event's pending reviews.
-  const toReview = await fetchSubmittedApplicationCounts(
-    supabase,
-    events.filter((event) => event.requires_application).map((event) => event.id)
-  );
-
-  const now = new Date();
-  const rows: AdminEventTableRow[] = events.map((event) => ({
-    event,
-    registrationCount: seatCounts.get(event.id)?.tickets ?? 0,
-    registrationOpen: registrationWindow(event, now) === "open",
-    applicationsToReview: toReview.get(event.id) ?? 0,
-  }));
+  const rows = await fetchAdminEventTableRows(supabase, events);
 
   return (
     <RecordList>

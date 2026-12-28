@@ -319,3 +319,33 @@ describe("Manage users row count", () => {
     expect(document.activeElement).toBe(screen.getByRole("searchbox"));
   });
 });
+
+/** Clicks Export CSV and returns where it posted and the ids it sent. */
+function exportedIds() {
+  const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+  vi.stubGlobal("fetch", fetchMock);
+  fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+  vi.unstubAllGlobals();
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  return { url, ids: JSON.parse(init.body as string).ids as string[] };
+}
+const exportButton = () => screen.getByRole("button", { name: "Export CSV" }) as HTMLButtonElement;
+
+describe("Manage users export", () => {
+  it("sends the matching users from every page, in the order shown", () => {
+    renderManager([...many, ...users]);
+    openPanel();
+    toggleChip("Manager");
+    chooseSort("Name, Z to A");
+    search("member");
+    expect(rowNames()).toHaveLength(25);
+    expect(exportedIds()).toEqual({ url: "/api/admin/users/export", ids: many.map((row) => row.id).reverse() });
+  });
+
+  it("is disabled when no user matches", () => {
+    renderManager();
+    expect(exportButton().disabled).toBe(false);
+    search("nobody");
+    expect(exportButton().disabled).toBe(true);
+  });
+});

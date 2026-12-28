@@ -26,15 +26,20 @@ import { formatEventDate } from "@/lib/date";
 import type { EventStatus } from "@/lib/supabase/models";
 import { useListPage } from "../hooks/use-list-page";
 import { useRecordRows } from "../hooks/use-record-rows";
-import type { AdminEventTableRow } from "../lib/admin-event-table";
+import {
+  REGISTRATION_LABELS,
+  getRegistrationStatus,
+  type AdminEventTableRow,
+  type RegistrationStatus,
+} from "../lib/admin-event-table";
 import { eventManagerHref } from "../lib/event-manager";
 import { toggleSetValue } from "../lib/directory";
 import { ChipFilterSection } from "./ChipFilterSection";
 import { EVENT_STATUS_LABELS, EventStatusBadge } from "./EventStatusBadge";
+import { ExportCsvButton } from "./ExportCsvButton";
 
 export type { AdminEventTableRow } from "../lib/admin-event-table";
 
-type RegistrationStatus = "open" | "closed" | "not-applicable";
 type EventSort = "newest" | "oldest";
 
 const DEFAULT_SORT: EventSort = "newest";
@@ -47,12 +52,6 @@ const SORTS: { value: EventSort; label: string }[] = [
 const STATUS_OPTIONS = (Object.entries(EVENT_STATUS_LABELS) as [EventStatus, string][]).map(
   ([value, label]) => ({ value, label }),
 );
-
-const REGISTRATION_LABELS = {
-  open: "Open",
-  closed: "Closed",
-  "not-applicable": "N/A",
-} satisfies Record<RegistrationStatus, string>;
 
 const REGISTRATION_OPTIONS = (Object.entries(REGISTRATION_LABELS) as [RegistrationStatus, string][]).map(
   ([value, label]) => ({ value, label }),
@@ -71,12 +70,6 @@ const eventRecordHref = (row: AdminEventTableRow) => `${LIST_HREF}/${row.event.i
  */
 const eventHref = (row: AdminEventTableRow, phone: boolean) =>
   phone ? eventManagerHref(row.event.id) : eventRecordHref(row);
-
-/** A draft takes no registrations, so it has no registration status. */
-function getRegistrationStatus(row: AdminEventTableRow): RegistrationStatus {
-  if (row.event.status === "draft") return "not-applicable";
-  return row.registrationOpen ? "open" : "closed";
-}
 
 /** Sorts in place by start date. Undated events come last either way. */
 function sortEvents(rows: AdminEventTableRow[], sort: EventSort) {
@@ -151,48 +144,55 @@ export function AdminEventsTable({ rows }: { rows: AdminEventTableRow[] }) {
           />
         }
         actions={
-          <SortFilterPanel
-            activeCount={filterCount + (sort === DEFAULT_SORT ? 0 : 1)}
-            summary={formatRowCount(count)}
-            onClearAll={() => {
-              clearFilters();
-              setSort(DEFAULT_SORT);
-            }}
-          >
-            <SortFilterSection title="Sort by">
-              <Select value={sort} onValueChange={(value) => setSort(value as EventSort)}>
-                <SelectTrigger aria-label="Sort by">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SORTS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </SortFilterSection>
-            <ChipFilterSection
-              title="Status"
-              options={STATUS_OPTIONS}
-              selected={statusFilter}
-              onToggle={(value) => setStatusFilter((current) => toggleSetValue(current, value))}
+          <>
+            <SortFilterPanel
+              activeCount={filterCount + (sort === DEFAULT_SORT ? 0 : 1)}
+              summary={formatRowCount(count)}
+              onClearAll={() => {
+                clearFilters();
+                setSort(DEFAULT_SORT);
+              }}
+            >
+              <SortFilterSection title="Sort by">
+                <Select value={sort} onValueChange={(value) => setSort(value as EventSort)}>
+                  <SelectTrigger aria-label="Sort by">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SORTS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </SortFilterSection>
+              <ChipFilterSection
+                title="Status"
+                options={STATUS_OPTIONS}
+                selected={statusFilter}
+                onToggle={(value) => setStatusFilter((current) => toggleSetValue(current, value))}
+              />
+              <ChipFilterSection
+                title="Registration"
+                options={REGISTRATION_OPTIONS}
+                selected={registrationFilter}
+                onToggle={(value) => setRegistrationFilter((current) => toggleSetValue(current, value))}
+              />
+            </SortFilterPanel>
+            <ExportCsvButton
+              endpoint="/api/admin/events/export"
+              ids={results.map((row) => row.event.id)}
+              count={count}
             />
-            <ChipFilterSection
-              title="Registration"
-              options={REGISTRATION_OPTIONS}
-              selected={registrationFilter}
-              onToggle={(value) => setRegistrationFilter((current) => toggleSetValue(current, value))}
-            />
-          </SortFilterPanel>
+          </>
         }
       />
       <TableCard>
         <Table stickyFirstColumn className="min-w-[48rem]">
           <TableHeader>
             <TableRow>
-              {/* No checkbox column: it is for bulk actions (§3.16), and there are none yet. A CSV export would add one here. */}
+              {/* No checkbox column: it is for bulk actions (§3.16), and there are none yet. */}
               <TableHead>Name</TableHead>
               <TableHead>Date</TableHead>
               <TableHead>Status</TableHead>

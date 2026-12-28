@@ -7,6 +7,7 @@ import { TableRowCount, TableToolbar } from "@/components/shared/TableToolbar";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchField } from "@/components/ui/search-field";
+import { ExportCsvButton } from "@/features/admin/components/ExportCsvButton";
 
 import { Specimen, SpecimenGroup } from "@/app/dev/_shell/Specimen";
 
@@ -82,15 +83,23 @@ function TableToolbarDemo() {
         spec="§3.16"
         description="Search fills the row; Sort and filter sits on the right until rows are selected. Buttons in the toolbar match the search field’s height: 44px on phones, then --size-control (40, or 32 compact)."
       >
-        <Specimen label="Default" wide>
+        <Specimen label="Default, with Export CSV" wide>
           <TableToolbar
             className="w-full"
             search={<SearchField label="Search users" placeholder="Search users" />}
             actions={
-              <Button variant="secondary">
-                <ListFilter aria-hidden />
-                Sort and filter
-              </Button>
+              <>
+                <Button variant="secondary">
+                  <ListFilter aria-hidden />
+                  Sort and filter
+                </Button>
+                {/* A made-up id: pressing it shows the progress and retry toasts. */}
+                <ExportCsvButton
+                  endpoint="/api/admin/users/export"
+                  ids={["demo"]}
+                  count={{ shown: 38, total: 142, noun: USERS }}
+                />
+              </>
             }
           />
         </Specimen>

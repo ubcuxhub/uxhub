@@ -10,6 +10,16 @@ export const EVENT_STATUS_LABELS = {
   draft: "Draft",
 } satisfies Record<EventStatus, string>;
 
+/** The day a draft publishes itself, "Nov 20", or null when it isn't scheduled. */
+const scheduledDay = (publishAt: string | null) =>
+  formatEventDate(publishAt, { month: "short", year: undefined });
+
+/** What `EventStatusBadge` reads, as text for a CSV export. */
+export function eventStatusLabel(status: EventStatus, publishAt: string | null): string {
+  const scheduled = status === "draft" ? scheduledDay(publishAt) : null;
+  return scheduled ? `Scheduled ${scheduled}` : EVENT_STATUS_LABELS[status];
+}
+
 /**
  * An event's publication state for admins: Active, Draft, or a draft that
  * publishes itself on a date ("Scheduled Nov 20").
@@ -30,12 +40,11 @@ export function EventStatusBadge({
     );
   }
 
-  const scheduled = formatEventDate(publishAt, { month: "short", year: undefined });
-  if (scheduled) {
+  if (scheduledDay(publishAt)) {
     return (
       <Badge variant="info">
         <CalendarClock aria-hidden="true" />
-        Scheduled {scheduled}
+        {eventStatusLabel(status, publishAt)}
       </Badge>
     );
   }

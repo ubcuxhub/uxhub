@@ -27,6 +27,8 @@ function matchRoutes(defaultAppPaths = defaults) {
 }
 
 const handlers = [
+  "/api/admin/events/[eventId]/applicants/export",
+  "/api/admin/events/export",
   "/api/admin/users/[userId]/photo",
   "/api/admin/users/export",
   "/api/internal/application-emails",
