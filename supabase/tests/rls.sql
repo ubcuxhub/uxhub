@@ -2672,6 +2672,8 @@ $$;
 \ir application-emails.sql
 \ir membership-history.sql
 \ir event-reminders.sql
+\ir bulk-email-cap.sql
+\ir purchase-receipts.sql
 
 do $$ begin
   if has_table_privilege('authenticated','public.check_in_activity','insert')

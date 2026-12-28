@@ -193,7 +193,7 @@ helper file, and fix it in one place.
 | `user_info`                   | `src/lib/supabase-helpers/users.ts`               |
 | `membership_types`            | `src/lib/supabase-helpers/memberships.ts`         |
 | `membership_awards` / `membership_award_months` / `membership_history_coverage` | `src/lib/supabase-helpers/admin-dashboard.ts` (aggregate reads), `membership-history.ts` (trusted fulfillment) |
-| `purchases`                   | `src/lib/supabase-helpers/purchases.ts`           |
+| `purchases`                   | `src/lib/supabase-helpers/purchases.ts` (receipt retries go through RPCs) |
 | `square_webhook_events`       | `src/lib/supabase-helpers/purchases.ts`           |
 | `app_settings`                | `src/lib/supabase-helpers/app-settings.ts`        |
 | `user_info` (service-role)    | `src/lib/supabase-helpers/admin-server.ts`        |
@@ -434,7 +434,7 @@ migration `*_application_emails.sql` adds:
   one row per email per application, unique on `(application_id, kind, key)`
   (`key` is the status for a decision, the deadline for a reminder). No
   application role, the service role included, can reach it directly;
-- `claim_application_emails(p_limit, p_event_ids)`,
+- `claim_application_emails(p_limit, p_event_ids, p_daily_cap)`,
   `complete_application_email(p_delivery_id, p_sent, p_error_code)` and
   `release_application_emails(p_delivery_ids, p_reason)`, service role only.
   A failed send hands its claim back for the next run, up to five attempts; a
@@ -464,8 +464,10 @@ the signature within five minutes of server time, returns `{"skipped":"flag"}`
 while `FLAGS.studentEvents` is off, and otherwise sends up to 25 emails, 600 ms
 apart, through `sendEmail`. On Resend's `rate_limit_exceeded`,
 `daily_quota_exceeded` or `monthly_quota_exceeded` it hands back the rest and
-stops until the next run. The free tier allows about 100 emails a day, so a
-large release can take more than a day to drain.
+stops until the next run. The [daily bulk email cap](#daily-bulk-email-cap)
+normally stops it first, so a large release can take more than a day to drain:
+offer reminders go first, then accepted, waitlisted and rejected decisions,
+each by submission time.
 
 To turn it on, before the student-events flag goes on in production:
 
@@ -520,7 +522,7 @@ the builder's Registration section ("Reminder email"). The migration
   gets the same reminder twice. Voiding or fully refunding a ticket deletes
   it, and its rows with it. No application role, the service role included,
   can reach it directly;
-- `claim_event_reminders(p_limit, p_event_ids)`,
+- `claim_event_reminders(p_limit, p_event_ids, p_daily_cap)`,
   `complete_event_reminder(p_send_id, p_sent, p_error_code)` and
   `release_event_reminders(p_send_ids, p_reason)`, service role only, with the
   same retries as the application emails: five attempts, releases don't
@@ -537,10 +539,11 @@ uncanceled event whose setting includes its kind, held by an account that
 isn't deleted, whose ticket existed at the send time (someone who registers
 after it doesn't get that reminder), and whose purchase isn't refunded in
 full. The send time is 24 or 2 hours before `starts_at`, which is the first
-day of a multi-day event. A reminder stays due until it would read wrong: six
-hours after its send time for the day-before one ("See you tomorrow"), the
-start for the two-hour one. After that it is dropped, so a quota or an outage
-can cost a reminder but never sends a stale one. Turning the setting off
+day of a multi-day event. A reminder stays due until it would be stale: 12
+hours after its send time for the day-before one (which says "today" instead
+of "tomorrow" once it goes out past midnight in Vancouver), the start for the
+two-hour one. After that it is dropped, so the daily cap or an outage can cost
+a reminder but never sends a stale one. Turning the setting off
 stops reminders not yet sent; sent ones stay sent, and turning it on again
 doesn't repeat them.
 
@@ -548,8 +551,8 @@ doesn't repeat them.
 `APPLICATION_EMAILS_SECRET` within five minutes of server time, returns
 `{"skipped":"flag"}` while `FLAGS.studentEvents` is off, and otherwise sends
 up to 50 reminders, 600 ms apart, through `sendEmail`, stopping on Resend's
-rate limit or quota like the application emails. The free tier's ~100 emails
-a day are shared with every other email the app sends.
+rate limit or quota like the application emails, and within the same
+[daily cap](#daily-bulk-email-cap).
 
 To turn it on in production, once the application emails are set up (it
 needs `APPLICATION_EMAILS_SECRET` in Vercel and `application_emails_secret`
@@ -574,6 +577,74 @@ from event_reminders.sends s
 order by s.created_at desc
 limit 50;
 ```
+
+### Daily bulk email cap
+
+Resend's free plan allows 100 emails a day for everything, reset at midnight
+UTC (5 PM in Vancouver). Decision emails, offer reminders and event reminders
+together stop at 70 per UTC day, which leaves room for receipts and other
+single emails. What is held back goes out after the reset, unless it is stale
+by then.
+
+- `BULK_EMAIL_DAILY_CAP` (server-only, optional) changes the cap: a whole
+  number, `0` to hold all bulk email back, or `unlimited` for no cap. Unset or
+  invalid means 70; an invalid value also logs `email.bulk_cap_invalid` (warn).
+  Redeploy after changing it.
+- The routes pass it to `claim_application_emails` and `claim_event_reminders`
+  as `p_daily_cap`; without that argument there is no cap.
+- `bulk_email.allowance` counts what both delivery tables sent since midnight
+  UTC plus claims under 15 minutes old. Both claims take the same transaction
+  lock before counting, so two jobs running at once can't pass the cap together.
+- A deleted application or a voided ticket takes its delivery rows with it, so
+  those sends stop counting. The room above 70 covers that.
+- The first queue to run takes what is left. While a large release drains, it
+  can use the day's whole allowance and cost an event its reminders; raise the
+  cap (or Resend's plan) if both fall on the same days.
+
+Count today's bulk emails from a privileged SQL connection:
+
+```sql
+select 70 - bulk_email.allowance(70, 70, null) as used_of_70;
+```
+
+### Receipt retries
+
+Purchase confirmation emails go out right after checkout, or from Square's
+webhook. When that send fails (Resend's quota, an outage), the
+`retry-purchase-receipts` pg_cron job, every ten minutes, sends it later. It is
+due (`purchase_receipts.is_due`) when the purchase:
+
+- is completed and was fulfilled between ten minutes and three days ago, never
+  longer;
+- has no `confirmation_email_sent_at`, and no `confirmation_email_attempted_at`
+  from the last 15 minutes. That column is the claim checkout takes too, so the
+  two never send at once; an older one was left by a function that died. If it
+  died after Resend accepted the email, the buyer gets it twice;
+- isn't a ticket refunded in full, and its buyer hasn't deleted their account.
+
+`claim_purchase_receipts(p_limit, p_purchase_ids)`,
+`complete_purchase_receipt(p_purchase_id, p_sent)` and
+`release_purchase_receipts(p_purchase_ids)` are service role only. The job
+tries a receipt five times (`confirmation_email_attempts`), waiting one more
+hour after each failure (`confirmation_email_retry_at`). A rate limit, a quota
+error or a missing API key hands the rest back without counting. Receipts don't
+count toward the bulk cap, and they go out while `FLAGS.studentEvents` is off,
+since memberships are sold regardless.
+
+There is nothing to set up beyond the application emails: the job signs with
+`application_emails_secret` (its own message, `purchase-receipts:<unix-seconds>`,
+in `x-purchase-receipts-signature` and `x-purchase-receipts-timestamp`) and
+calls `/api/internal/purchase-receipts` on the host of `application_emails_url`,
+which must end in `/application-emails`. Without both secrets it does nothing.
+
+Logs: `payment.receipt_retry_sent` (info), `payment.receipt_retry_failed` and
+`payment.receipt_retry_paused` (warn), and `payment.receipt_retry_abandoned`,
+`payment.receipt_retry_claim_failed` and `payment.receipt_retry_record_failed`
+(error). To try an abandoned receipt again within its three days, set
+`confirmation_email_attempts = 0, confirmation_email_retry_at = null`.
+
+Refund emails have no such job: a failed one is retried only by a later Square
+webhook.
 
 ### General rules
 

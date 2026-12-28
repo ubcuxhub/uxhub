@@ -1,4 +1,4 @@
-import { formatEventDateTimeLines } from "@/lib/date";
+import { formatEventDateTimeLines, pacificDate } from "@/lib/date";
 import type { ParticipantLocation } from "@/lib/location";
 import type { EventReminderKind } from "@/lib/supabase-helpers/event-reminders";
 
@@ -22,6 +22,8 @@ export interface EventReminderEmailInput {
   startsAt: string;
   endsAt: string | null;
   location: ParticipantLocation | null;
+  /** When it is sent. The day-before reminder can go out up to 12 hours late. */
+  now?: Date;
 }
 
 /**
@@ -61,6 +63,7 @@ export function renderEventReminderEmail({
   startsAt,
   endsAt,
   location,
+  now = new Date(),
 }: EventReminderEmailInput): { subject: string; html: string } {
   const hi = greeting(firstName);
   const { where, address } = formatReminderWhere(location);
@@ -69,9 +72,11 @@ export function renderEventReminderEmail({
     detailRow("Where", where),
     detailRow("Address", address),
   ].join("");
-  const title = kind === "1d" ? `See you tomorrow at ${eventName}` : `${eventName} starts soon`;
+  // Held back past midnight, the day-before reminder is about today.
+  const day = pacificDate(now.toISOString()) === pacificDate(startsAt) ? "today" : "tomorrow";
+  const title = kind === "1d" ? `See you ${day} at ${eventName}` : `${eventName} starts soon`;
   const intro = kind === "1d"
-    ? `${hi}, a quick reminder that ${eventName} is tomorrow. Here are the details.`
+    ? `${hi}, a quick reminder that ${eventName} is ${day}. Here are the details.`
     : `${hi}, ${eventName} starts in about two hours. Here are the details.`;
 
   return {

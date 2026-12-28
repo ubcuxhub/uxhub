@@ -60,13 +60,13 @@ begin
     if has_table_privilege(v_role, 'application_emails.deliveries', 'select, insert, update, delete') then
       raise exception '% can reach application email deliveries', v_role;
     end if;
-    if has_function_privilege(v_role, 'public.claim_application_emails(integer, uuid[])', 'execute')
+    if has_function_privilege(v_role, 'public.claim_application_emails(integer, uuid[], integer)', 'execute')
        or has_function_privilege(v_role, 'public.complete_application_email(uuid, boolean, text)', 'execute')
        or has_function_privilege(v_role, 'public.release_application_emails(uuid[], text)', 'execute') then
       raise exception '% can claim or complete application emails', v_role;
     end if;
   end loop;
-  if not has_function_privilege('service_role', 'public.claim_application_emails(integer, uuid[])', 'execute') then
+  if not has_function_privilege('service_role', 'public.claim_application_emails(integer, uuid[], integer)', 'execute') then
     raise exception 'the service role cannot claim application emails';
   end if;
   if has_schema_privilege('service_role', 'application_emails', 'usage') then

@@ -1,4 +1,5 @@
 import { portalEventUrl } from "@/lib/email/application-templates";
+import { getBulkEmailDailyCap } from "@/lib/email/bulk-cap";
 import { renderEventReminderEmail } from "@/lib/email/reminder-templates";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import {
@@ -18,15 +19,17 @@ export const maxDuration = 60;
  * Sends the event reminders that are due (supabase/README.md, "Event reminder
  * emails"). Only the production pg_cron job calls this, signing with the
  * application emails secret over its own message, so a signature for one
- * route never opens the other. See `runEmailDeliveryCron`.
+ * route never opens the other. See `runEmailDeliveryCron`. It shares the daily
+ * bulk email cap with the application emails.
  */
 export function POST(request: Request) {
   return runEmailDeliveryCron(request, {
     purpose: "event-reminders",
     event: "event.reminder",
     batchSize: 50,
+    studentEventsOnly: true,
     maxAttempts: MAX_EVENT_REMINDER_ATTEMPTS,
-    claim: (limit) => claimEventReminders(supabaseAdmin, limit),
+    claim: (limit) => claimEventReminders(supabaseAdmin, limit, { dailyCap: getBulkEmailDailyCap() }),
     idOf: (claim) => claim.sendId,
     logFields: (claim) => ({
       sendId: claim.sendId,

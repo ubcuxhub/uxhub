@@ -149,7 +149,7 @@ describe("sending", () => {
     const response = await run(request());
 
     expect(await response.json()).toEqual({ claimed: 2, sent: 2, failed: 0, released: 0 });
-    expect(mocks.claim).toHaveBeenCalledWith({}, 25);
+    expect(mocks.claim).toHaveBeenCalledWith({}, 25, { dailyCap: 70 });
     expect(mocks.send).toHaveBeenCalledTimes(2);
     expect(mocks.send.mock.calls[0][0]).toMatchObject({
       to: "applicant-1@example.test",

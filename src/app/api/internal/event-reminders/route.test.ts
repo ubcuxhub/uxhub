@@ -153,7 +153,7 @@ describe("sending", () => {
     const response = await run(request());
 
     expect(await response.json()).toEqual({ claimed: 2, sent: 2, failed: 0, released: 0 });
-    expect(mocks.claim).toHaveBeenCalledWith({}, 50);
+    expect(mocks.claim).toHaveBeenCalledWith({}, 50, { dailyCap: 70 });
     expect(mocks.send.mock.calls.map(([email]) => [email.to, email.subject])).toEqual([
       ["holder-1@example.test", "See you tomorrow at Design Jam"],
       ["holder-2@example.test", "Design Jam starts soon"],
