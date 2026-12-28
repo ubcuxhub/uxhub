@@ -17,7 +17,8 @@ import type { Database } from "@/lib/supabase/database.types";
 import { clientAs, createIntegrationClient, withFixtures, type Fixtures } from "@/test/integration";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@sentry/nextjs", () => ({ flush: vi.fn() }));
+vi.mock("@/lib/flags", () => ({ FLAGS: { studentEvents: false } }));
+vi.mock("@sentry/nextjs", () => ({ captureMessage: vi.fn(), flush: vi.fn() }));
 
 const mocks = vi.hoisted(() => {
   class EmailSendError extends Error {

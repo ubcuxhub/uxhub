@@ -386,8 +386,8 @@ move into the future (`EVENT_SETTINGS_CONFLICT`).
 Applicants get plain emails through Resend
 (`src/lib/email/application-templates.ts`). The copy is fixed, apart from the
 message execs can add to a decision ([below](#decision-email-messages)). A production-only job sends
-them within about five minutes of becoming due (setup and limits:
-supabase/README.md, "Application emails"):
+them within about five minutes of becoming due, up to a daily cap (setup and
+limits: supabase/README.md, "Application emails" and "Daily bulk email cap"):
 
 | Email | Sent when |
 | --- | --- |
@@ -400,6 +400,10 @@ supabase/README.md, "Application emails"):
   changes after release (waitlisted to accepted, accepted to rejected) sends
   the new one. A new deadline on the same offer sends no new acceptance, but
   gets its own reminder.
+- Decision emails, offer reminders and event reminders share a cap of 70 a day
+  (UTC), so a large release goes out over several days: offer reminders first,
+  then accepted, waitlisted and rejected. The portal shows every decision from
+  the moment of release.
 - Nothing is sent for a canceled event, an event that has ended, an event that
   no longer requires applications, a deleted account, or an applicant who
   already has a ticket. Before release nothing is sent, so decisions changed

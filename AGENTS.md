@@ -230,6 +230,11 @@ Local values belong in the git-ignored `.env.local`.
   `SQUARE_WEBHOOK_ENDPOINTS`, comma-separated: Square signs each delivery with
   that subscription's own key over its own registered URL
 - Email: server-only `RESEND_API_KEY`, and `EMAIL_FROM`
+- Bulk email cap: server-only `BULK_EMAIL_DAILY_CAP`, optional, how many
+  decision, offer-reminder and event-reminder emails may go out per UTC day
+  together. Unset or invalid means 70, `0` holds them all back and `unlimited`
+  lifts the cap (`src/lib/email/bulk-cap.ts`; `supabase/README.md`, "Daily
+  bulk email cap")
 - Sentry: `NEXT_PUBLIC_SENTRY_DSN` enables error reporting; leave it unset
   locally. Build-time `SENTRY_ORG`, `SENTRY_PROJECT`, and secret
   `SENTRY_AUTH_TOKEN` upload source maps on Vercel builds
@@ -246,9 +251,10 @@ Local values belong in the git-ignored `.env.local`.
   production build pushes migrations through. Never put it in `.env.local`
 - Application emails: secret `APPLICATION_EMAILS_SECRET`, set in Vercel's
   Production environment only, matching the `application_emails_secret` Vault
-  secret the pg_cron jobs sign with. It also verifies event reminders, whose
-  job signs its own message with it (`supabase/README.md`, "Application
-  emails" and "Event reminder emails")
+  secret the pg_cron jobs sign with. It also verifies event reminders and
+  receipt retries, whose jobs sign their own messages with it
+  (`supabase/README.md`, "Application emails", "Event reminder emails" and
+  "Receipt retries")
 - Publication watchdog: secret `EVENT_PUBLICATION_HEALTH_SECRET`, matching the
   `event_publication_health_secret` Vault secret the `check-event-publication`
   job signs `/api/internal/event-publication` with (`supabase/README.md`,
