@@ -54,13 +54,13 @@ begin
     if has_table_privilege(v_role, 'event_reminders.sends', 'select, insert, update, delete') then
       raise exception '% can reach event reminder sends', v_role;
     end if;
-    if has_function_privilege(v_role, 'public.claim_event_reminders(integer, uuid[])', 'execute')
+    if has_function_privilege(v_role, 'public.claim_event_reminders(integer, uuid[], integer)', 'execute')
        or has_function_privilege(v_role, 'public.complete_event_reminder(uuid, boolean, text)', 'execute')
        or has_function_privilege(v_role, 'public.release_event_reminders(uuid[], text)', 'execute') then
       raise exception '% can claim or complete event reminders', v_role;
     end if;
   end loop;
-  if not has_function_privilege('service_role', 'public.claim_event_reminders(integer, uuid[])', 'execute') then
+  if not has_function_privilege('service_role', 'public.claim_event_reminders(integer, uuid[], integer)', 'execute') then
     raise exception 'the service role cannot claim event reminders';
   end if;
   if has_schema_privilege('service_role', 'event_reminders', 'usage') then

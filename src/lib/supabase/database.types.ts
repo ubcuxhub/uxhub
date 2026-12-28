@@ -1311,6 +1311,8 @@ export type Database = {
         Row: {
           amount_cents: number
           confirmation_email_attempted_at: string | null
+          confirmation_email_attempts: number
+          confirmation_email_retry_at: string | null
           confirmation_email_sent_at: string | null
           created_at: string | null
           currency: string
@@ -1333,6 +1335,8 @@ export type Database = {
         Insert: {
           amount_cents: number
           confirmation_email_attempted_at?: string | null
+          confirmation_email_attempts?: number
+          confirmation_email_retry_at?: string | null
           confirmation_email_sent_at?: string | null
           created_at?: string | null
           currency: string
@@ -1354,6 +1358,8 @@ export type Database = {
         Update: {
           amount_cents?: number
           confirmation_email_attempted_at?: string | null
+          confirmation_email_attempts?: number
+          confirmation_email_retry_at?: string | null
           confirmation_email_sent_at?: string | null
           created_at?: string | null
           currency?: string
@@ -1754,7 +1760,7 @@ export type Database = {
         Returns: Json
       }
       claim_application_emails: {
-        Args: { p_event_ids?: string[]; p_limit?: number }
+        Args: { p_daily_cap?: number; p_event_ids?: string[]; p_limit?: number }
         Returns: {
           application_id: string
           attempts: number
@@ -1772,7 +1778,7 @@ export type Database = {
         }[]
       }
       claim_event_reminders: {
-        Args: { p_event_ids?: string[]; p_limit?: number }
+        Args: { p_daily_cap?: number; p_event_ids?: string[]; p_limit?: number }
         Returns: {
           attempts: number
           email: string
@@ -1788,12 +1794,25 @@ export type Database = {
           ticket_id: string
         }[]
       }
+      claim_purchase_receipts: {
+        Args: { p_limit?: number; p_purchase_ids?: string[] }
+        Returns: {
+          attempts: number
+          email: string
+          kind: string
+          purchase_id: string
+        }[]
+      }
       complete_application_email: {
         Args: { p_delivery_id: string; p_error_code?: string; p_sent: boolean }
         Returns: number
       }
       complete_event_reminder: {
         Args: { p_error_code?: string; p_send_id: string; p_sent: boolean }
+        Returns: number
+      }
+      complete_purchase_receipt: {
+        Args: { p_purchase_id: string; p_sent: boolean }
         Returns: number
       }
       create_one_live_membership_index: {
@@ -1945,6 +1964,8 @@ export type Database = {
         Returns: {
           amount_cents: number
           confirmation_email_attempted_at: string | null
+          confirmation_email_attempts: number
+          confirmation_email_retry_at: string | null
           confirmation_email_sent_at: string | null
           created_at: string | null
           currency: string
@@ -2056,6 +2077,10 @@ export type Database = {
       release_event_ticket: {
         Args: { p_purchase_id: string }
         Returns: undefined
+      }
+      release_purchase_receipts: {
+        Args: { p_purchase_ids: string[] }
+        Returns: number
       }
       remove_event_ticket: { Args: { p_ticket_id: string }; Returns: boolean }
       rename_team: {

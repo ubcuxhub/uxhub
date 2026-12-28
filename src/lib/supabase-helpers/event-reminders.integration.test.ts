@@ -50,7 +50,7 @@ async function ticketFor(fixtures: Fixtures, eventId: string, issuedAgo = 3 * 24
   return { member, ticketId: data.id };
 }
 
-const claim = (...eventIds: string[]) => claimEventReminders(db, 25, eventIds);
+const claim = (...eventIds: string[]) => claimEventReminders(db, 25, { dailyCap: null, eventIds });
 const kinds = async (...eventIds: string[]) => (await claim(...eventIds)).map((row) => row.kind).sort();
 
 async function setSchedule(eventId: string, schedule: ReminderSchedule) {
@@ -131,6 +131,19 @@ describe("claim_event_reminders", () => {
       const started = await reminderEvent(fixtures, -10 * minute, "both");
       await ticketFor(fixtures, started.id);
       expect(await claim(later.id, started.id)).toEqual([]);
+    }));
+
+  it("keeps the day-before reminder due until 12 hours before the start", () =>
+    withFixtures(async (fixtures) => {
+      const lastMinutes = await reminderEvent(fixtures, 12 * hour + 2 * minute);
+      const { ticketId } = await ticketFor(fixtures, lastMinutes.id);
+      const tooLate = await reminderEvent(fixtures, 12 * hour - minute);
+      await ticketFor(fixtures, tooLate.id);
+      const tooEarly = await reminderEvent(fixtures, 24 * hour + 2 * minute);
+      await ticketFor(fixtures, tooEarly.id);
+
+      const claims = await claim(lastMinutes.id, tooLate.id, tooEarly.id);
+      expect(claims.map((row) => row.ticketId)).toEqual([ticketId]);
     }));
 
   it("skips someone who registered after the send time", () =>

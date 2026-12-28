@@ -8,6 +8,8 @@ import {
 } from "./reminder-templates";
 
 const base: EventReminderEmailInput = {
+  // Noon Pacific the day before.
+  now: new Date("2026-11-26T19:00:00Z"),
   kind: "1d",
   firstName: "Priya",
   eventName: "Design Jam",
@@ -62,6 +64,19 @@ describe("renderEventReminderEmail", () => {
     expect(html).toContain(`<a href="${base.eventUrl}"`);
     expect(html).toContain(">View your ticket</a>");
     expect(buttons(html)).toBe(1);
+  });
+
+  it("says today once a held-back reminder goes out after midnight Pacific", () => {
+    const lastMinuteOfTomorrow = renderEventReminderEmail({ ...base, now: new Date("2026-11-27T06:59:59Z") });
+    expect(lastMinuteOfTomorrow.subject).toBe("See you tomorrow at Design Jam");
+
+    // The end of the window for a 6:00 PM event: 6:00 AM the same day.
+    for (const now of ["2026-11-27T07:00:00Z", "2026-11-27T12:59:59Z"]) {
+      const { subject, html } = renderEventReminderEmail({ ...base, now: new Date(now) });
+      expect(subject).toBe("See you today at Design Jam");
+      expect(html).toContain("a quick reminder that Design Jam is today.");
+      expect(html).not.toContain("tomorrow");
+    }
   });
 
   it("says the event starts soon two hours before", () => {

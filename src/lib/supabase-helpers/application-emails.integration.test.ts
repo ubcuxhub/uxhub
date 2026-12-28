@@ -78,7 +78,7 @@ async function applyAs(
   return { member, applicationId: data.id };
 }
 
-const claim = (eventId: string) => claimApplicationEmails(db, 25, [eventId]);
+const claim = (eventId: string) => claimApplicationEmails(db, 25, { dailyCap: null, eventIds: [eventId] });
 
 describe("claim_application_emails", () => {
   it("claims released decisions only, with what the email needs", () =>
@@ -172,6 +172,33 @@ describe("claim_application_emails", () => {
       expect(rejected.kind).toBe("rejected");
       await completeApplicationEmail(db, rejected.deliveryId, { sent: true });
       expect(await claim(event.id)).toEqual([]);
+    }));
+
+  it("claims acceptances first, then waitlisted, then rejected, oldest first within each", () =>
+    withFixtures(async (fixtures) => {
+      const event = await applicationEvent(fixtures);
+      const rejected = await applyAs(fixtures, event.id, "rejected");
+      const waitlisted = await applyAs(fixtures, event.id, "waitlisted");
+      const later = await applyAs(fixtures, event.id, "accepted");
+      const earlier = await applyAs(fixtures, event.id, "accepted");
+      const { error } = await db
+        .from("event_applications")
+        .update({ submitted_at: at(-4 * 24 * hour) })
+        .in("id", [earlier.applicationId, rejected.applicationId]);
+      if (error) throw error;
+
+      // One at a time, since a batch comes back in no particular order.
+      const order: string[] = [];
+      for (let turn = 0; turn < 4; turn += 1) {
+        const [row] = await claimApplicationEmails(db, 1, { dailyCap: null, eventIds: [event.id] });
+        order.push(row.applicationId);
+      }
+      expect(order).toEqual([
+        earlier.applicationId,
+        later.applicationId,
+        waitlisted.applicationId,
+        rejected.applicationId,
+      ]);
     }));
 
   it("skips canceled events, deleted applicants and ticket holders", () =>

@@ -45,17 +45,20 @@ export interface ClaimedApplicationEmail {
 export const MAX_APPLICATION_EMAIL_ATTEMPTS = 5;
 
 /**
- * Claims up to `limit` due emails. `eventIds` narrows the claim to those
- * events (tests use it so a seeded database's own due emails stay put).
+ * Claims up to `limit` due emails, as long as today's bulk emails, application
+ * emails and event reminders together, stay within `dailyCap` (null: no cap;
+ * see `getBulkEmailDailyCap`). `eventIds` narrows the claim and that count to
+ * those events (tests use it so a seeded database's own due emails stay put).
  */
 export async function claimApplicationEmails(
   serviceClient: DbClient,
   limit: number,
-  eventIds?: string[]
+  { dailyCap, eventIds }: { dailyCap: number | null; eventIds?: string[] }
 ): Promise<ClaimedApplicationEmail[]> {
   const { data, error } = await serviceClient.rpc("claim_application_emails", {
     p_limit: limit,
     ...(eventIds ? { p_event_ids: eventIds } : {}),
+    ...(dailyCap === null ? {} : { p_daily_cap: dailyCap }),
   });
   if (error) throw error;
 

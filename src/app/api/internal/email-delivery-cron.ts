@@ -27,6 +27,8 @@ export interface EmailDeliveryCron<Claim extends { email: string; attempts: numb
   purpose: string;
   /** Log event prefix, e.g. `event.reminder` for `event.reminder_sent`. */
   event: string;
+  /** Does nothing while `FLAGS.studentEvents` is off. */
+  studentEventsOnly: boolean;
   batchSize: number;
   maxAttempts: number;
   claim: (limit: number) => Promise<Claim[]>;
@@ -34,7 +36,10 @@ export interface EmailDeliveryCron<Claim extends { email: string; attempts: numb
   idOf: (claim: Claim) => string;
   /** Ids and codes to log for the claim, never an address or a name. */
   logFields: (claim: Claim) => Record<string, string>;
-  render: (claim: Claim, origin: string) => { subject: string; html: string };
+  render: (
+    claim: Claim,
+    origin: string,
+  ) => { subject: string; html: string } | Promise<{ subject: string; html: string }>;
   /** Records the outcome; returns the attempts so far when it knows them. */
   complete: (id: string, outcome: DeliveryOutcome) => Promise<number | null>;
   /** Hands claims back unsent; returns how many it released. */
@@ -44,11 +49,11 @@ export interface EmailDeliveryCron<Claim extends { email: string; attempts: numb
 /**
  * The shared body of the `/api/internal/*` email routes that pg_cron calls
  * (supabase/README.md). It checks the job's signature (signed with
- * `APPLICATION_EMAILS_SECRET`), does nothing while student events are off,
- * claims a batch and sends it paced under Resend's limit. A rate or quota
- * error, or no Resend key, releases the rest for the next run; any other
- * send error is recorded against that email, which the database retries
- * until `maxAttempts`.
+ * `APPLICATION_EMAILS_SECRET`), does nothing while student events are off if
+ * the email is only about them, claims a batch and sends it paced under
+ * Resend's limit. A rate or quota error, or no Resend key, releases the rest
+ * for the next run; any other send error is recorded against that email, which
+ * the database retries until `maxAttempts`.
  */
 export async function runEmailDeliveryCron<Claim extends { email: string; attempts: number }>(
   request: Request,
@@ -60,7 +65,7 @@ export async function runEmailDeliveryCron<Claim extends { email: string; attemp
     headerPrefix: `x-${cron.purpose}`,
   });
   if (!signed) return new Response(null, { status: 401 });
-  if (!FLAGS.studentEvents) return Response.json({ skipped: "flag" });
+  if (cron.studentEventsOnly && !FLAGS.studentEvents) return Response.json({ skipped: "flag" });
 
   const origin = new URL(request.url).origin;
   let claims: Claim[];
@@ -86,7 +91,7 @@ export async function runEmailDeliveryCron<Claim extends { email: string; attemp
 
     let outcome: "sent" | "stop" | { code: string };
     try {
-      const { subject, html } = cron.render(claim, origin);
+      const { subject, html } = await cron.render(claim, origin);
       // false: no RESEND_API_KEY, so nothing can send this run.
       outcome = (await sendEmail({ html, subject, to: claim.email })) ? "sent" : "stop";
       if (outcome === "stop") stopped = "NOT_CONFIGURED";

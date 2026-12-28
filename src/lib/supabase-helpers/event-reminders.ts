@@ -59,17 +59,20 @@ function parseLocation(value: unknown): ParticipantLocation | null {
 }
 
 /**
- * Claims up to `limit` due reminders. `eventIds` narrows the claim to those
- * events (tests use it so a seeded database's own due reminders stay put).
+ * Claims up to `limit` due reminders, as long as today's bulk emails, application
+ * emails and event reminders together, stay within `dailyCap` (null: no cap;
+ * see `getBulkEmailDailyCap`). `eventIds` narrows the claim and that count to
+ * those events (tests use it so a seeded database's own due reminders stay put).
  */
 export async function claimEventReminders(
   serviceClient: DbClient,
   limit: number,
-  eventIds?: string[]
+  { dailyCap, eventIds }: { dailyCap: number | null; eventIds?: string[] }
 ): Promise<ClaimedEventReminder[]> {
   const { data, error } = await serviceClient.rpc("claim_event_reminders", {
     p_limit: limit,
     ...(eventIds ? { p_event_ids: eventIds } : {}),
+    ...(dailyCap === null ? {} : { p_daily_cap: dailyCap }),
   });
   if (error) throw error;
 

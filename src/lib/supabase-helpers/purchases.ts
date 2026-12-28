@@ -264,6 +264,75 @@ export async function releasePurchaseConfirmationEmailClaim(
   if (error) throw error;
 }
 
+/** The most times the receipt retry job tries one receipt. */
+export const MAX_PURCHASE_RECEIPT_ATTEMPTS = 5;
+
+export interface ClaimedPurchaseReceipt {
+  purchaseId: string;
+  kind: string;
+  /** Including this one; the fifth failure is the last. */
+  attempts: number;
+  email: string;
+}
+
+/**
+ * Claims up to `limit` receipts that never went out, for purchases fulfilled
+ * in the last three days (supabase/README.md, "Receipt retries"). The claim is
+ * the one `claimPurchaseConfirmationEmail` takes, so the two never send the
+ * same receipt at once. `purchaseIds` narrows it, for tests.
+ */
+export async function claimPurchaseReceipts(
+  serviceClient: DbClient,
+  limit: number,
+  purchaseIds?: string[]
+): Promise<ClaimedPurchaseReceipt[]> {
+  const { data, error } = await serviceClient.rpc("claim_purchase_receipts", {
+    p_limit: limit,
+    ...(purchaseIds ? { p_purchase_ids: purchaseIds } : {}),
+  });
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    purchaseId: row.purchase_id,
+    kind: row.kind,
+    attempts: row.attempts,
+    email: row.email,
+  }));
+}
+
+/**
+ * Records a claimed receipt as sent, or as failed, which hands it back for a
+ * later run until its fifth attempt. Returns the attempts so far, or null when
+ * it was no longer claimed.
+ */
+export async function completePurchaseReceipt(
+  serviceClient: DbClient,
+  purchaseId: string,
+  sent: boolean
+): Promise<number | null> {
+  const { data, error } = await serviceClient.rpc("complete_purchase_receipt", {
+    p_purchase_id: purchaseId,
+    p_sent: sent,
+  });
+  if (error) throw error;
+  return data ?? null;
+}
+
+/**
+ * Hands back receipts the route never tried, without counting an attempt.
+ * Returns how many it released.
+ */
+export async function releasePurchaseReceipts(
+  serviceClient: DbClient,
+  purchaseIds: string[]
+): Promise<number> {
+  if (purchaseIds.length === 0) return 0;
+  const { data, error } = await serviceClient.rpc("release_purchase_receipts", {
+    p_purchase_ids: purchaseIds,
+  });
+  if (error) throw error;
+  return data ?? 0;
+}
+
 /** One completed Square refund on a purchase, as its email is tracked. */
 export interface PurchaseRefundEmailInput {
   squareRefundId: string;
