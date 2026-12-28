@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 export interface TableToolbarProps {
   /** `<SearchField … />`; fills the width the actions leave. */
   search: React.ReactNode;
-  /** Default mode, right side: "Sort and filter". */
+  /** Default mode, right side: "Sort and filter", then "Export CSV". */
   actions?: React.ReactNode;
   /** Above 0, swaps `actions` for the count, `bulkActions` and Clear selection. */
   selectedCount?: number;

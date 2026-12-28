@@ -36,6 +36,7 @@ import {
   TableRowLink,
 } from "@/components/ui/table";
 import { ChipFilterSection } from "@/features/admin/components/ChipFilterSection";
+import { ExportCsvButton } from "@/features/admin/components/ExportCsvButton";
 import {
   REVIEW_STATE_BADGES,
   ReviewStateBadge,
@@ -269,61 +270,68 @@ export function ReviewApplicationsClient({
                 />
               }
               actions={
-                <SortFilterPanel
-                  activeCount={
-                    filterCount + (query.sort === DEFAULT_REVIEW_SORT ? 0 : 1)
-                  }
-                  summary={`${results.length} ${results.length === 1 ? NOUN.one : NOUN.other}`}
-                  onClearAll={() =>
-                    update({ sort: DEFAULT_REVIEW_SORT, ...EMPTY_REVIEW_FILTERS })
-                  }
-                  // Four chip groups can outgrow a short screen: scroll inside.
-                  className="max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
-                >
-                  <SortFilterSection title="Sort by">
-                    <Select
-                      value={query.sort}
-                      onValueChange={(sort) => update({ sort: sort as ReviewSort })}
-                    >
-                      <SelectTrigger aria-label="Sort by">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {REVIEW_SORTS.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </SortFilterSection>
-                  <ChipFilterSection
-                    title="Membership"
-                    options={memberships}
-                    selected={new Set(query.memberships)}
-                    onToggle={(value) => toggleFilter("memberships", value)}
-                  />
-                  <ChipFilterSection
-                    title="Year"
-                    options={YEAR_OPTIONS}
-                    selected={new Set(query.years)}
-                    onToggle={(value) => toggleFilter("years", value)}
-                  />
-                  <ChipFilterSection
-                    title="Student status"
-                    options={STUDENT_STATUS_OPTIONS}
-                    selected={new Set(query.studentStatuses)}
-                    onToggle={(value) => toggleFilter("studentStatuses", value)}
-                  />
-                  {programs.length > 0 ? (
+                <>
+                  <SortFilterPanel
+                    activeCount={
+                      filterCount + (query.sort === DEFAULT_REVIEW_SORT ? 0 : 1)
+                    }
+                    summary={`${results.length} ${results.length === 1 ? NOUN.one : NOUN.other}`}
+                    onClearAll={() =>
+                      update({ sort: DEFAULT_REVIEW_SORT, ...EMPTY_REVIEW_FILTERS })
+                    }
+                    // Four chip groups can outgrow a short screen: scroll inside.
+                    className="max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
+                  >
+                    <SortFilterSection title="Sort by">
+                      <Select
+                        value={query.sort}
+                        onValueChange={(sort) => update({ sort: sort as ReviewSort })}
+                      >
+                        <SelectTrigger aria-label="Sort by">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {REVIEW_SORTS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </SortFilterSection>
                     <ChipFilterSection
-                      title="Program"
-                      options={programs}
-                      selected={new Set(query.programs)}
-                      onToggle={(value) => toggleFilter("programs", value)}
+                      title="Membership"
+                      options={memberships}
+                      selected={new Set(query.memberships)}
+                      onToggle={(value) => toggleFilter("memberships", value)}
                     />
-                  ) : null}
-                </SortFilterPanel>
+                    <ChipFilterSection
+                      title="Year"
+                      options={YEAR_OPTIONS}
+                      selected={new Set(query.years)}
+                      onToggle={(value) => toggleFilter("years", value)}
+                    />
+                    <ChipFilterSection
+                      title="Student status"
+                      options={STUDENT_STATUS_OPTIONS}
+                      selected={new Set(query.studentStatuses)}
+                      onToggle={(value) => toggleFilter("studentStatuses", value)}
+                    />
+                    {programs.length > 0 ? (
+                      <ChipFilterSection
+                        title="Program"
+                        options={programs}
+                        selected={new Set(query.programs)}
+                        onToggle={(value) => toggleFilter("programs", value)}
+                      />
+                    ) : null}
+                  </SortFilterPanel>
+                  <ExportCsvButton
+                    endpoint={`/api/admin/events/${eventId}/applicants/export`}
+                    ids={results.map((item) => item.applicationId)}
+                    count={{ shown: results.length, total: applications.length, noun: NOUN }}
+                  />
+                </>
               }
             />
             <FilterChipGroup aria-label="Filter by status">

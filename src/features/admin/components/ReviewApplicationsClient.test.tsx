@@ -204,3 +204,37 @@ describe("ReviewApplicationsClient", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 });
+
+/** Clicks Export CSV and returns where it posted and the ids it sent. */
+function exportedIds() {
+  const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+  vi.stubGlobal("fetch", fetchMock);
+  fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+  vi.unstubAllGlobals();
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  return { url, ids: JSON.parse(init.body as string).ids as string[] };
+}
+const exportButton = () => screen.getByRole("button", { name: "Export CSV" }) as HTMLButtonElement;
+
+describe("Applicants export", () => {
+  it("sends the applicants of the view in the URL, from every page, in the order shown", () => {
+    window.history.replaceState(null, "", "/admin/events/e1/review-applications?status=submitted,waitlisted&sort=newest&page=2");
+    renderList();
+    expect(rowLinks()).toHaveLength(2);
+    expect(exportedIds()).toEqual({
+      url: "/api/admin/events/e1/applicants/export",
+      ids: items.slice(0, 27).map((item) => item.applicationId).reverse(),
+    });
+  });
+
+  it("follows a filter changed on screen, and is disabled when no applicant matches", () => {
+    renderList();
+    fireEvent.click(chip(/^Submitted/));
+    fireEvent.click(chip(/^Rejected/));
+    expect(exportedIds().ids).toEqual(["app-29"]);
+    cleanup();
+    window.history.replaceState(null, "", "/admin/events/e1/review-applications?q=nobody");
+    renderList();
+    expect(exportButton().disabled).toBe(true);
+  });
+});

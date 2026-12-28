@@ -8,9 +8,9 @@ import { getEffectiveMembershipExpiry } from "@/features/memberships/lib/expiry"
 describe("user export", () => {
   it("denies basic and anonymous database callers", () => withFixtures(async (f) => {
     const basic = await f.createUser();
-    for (const db of [clientAs(basic), clientAs(null)]) await expect(fetchUserExport(db)).rejects.toMatchObject({ code: "42501" });
+    for (const db of [clientAs(basic), clientAs(null)]) await expect(fetchUserExport(db, [basic.id])).rejects.toMatchObject({ code: "42501" });
   }));
-  it("exports every approved field once beyond the API cap for admin and manager, excluding deleted accounts", () => withFixtures(async (f) => {
+  it("exports every approved field in the order asked, beyond the API cap, for admin and manager, skipping deleted and unknown accounts", () => withFixtures(async (f) => {
     const tier = await f.createMembershipType();
     const admin = await f.createUser({ role_access: "admin" });
     const manager = await f.createUser({ role_access: "manager" });
@@ -25,12 +25,9 @@ describe("user export", () => {
       }
       for (const viewer of [admin, manager]) {
         const db = clientAs(viewer);
-        const rows = await fetchUserExport(db);
-        const fixtures = rows.filter((row) => row.email.startsWith(`${f.tag}-bulk-`));
-        expect(fixtures).toHaveLength(bulk.length);
-        expect(new Set(fixtures.map((row) => row.email)).size).toBe(bulk.length);
-        expect(rows.some((row) => row.email === deleted.email)).toBe(false);
-        expect(rows.find((row) => row.email === target.email)).toEqual({
+        const [first, ...fixtures] = await fetchUserExport(db, [target.id, deleted.id, randomUUID(), ...bulk.map((row) => row.id)]);
+        expect(fixtures.map((row) => row.email)).toEqual(bulk.map((row) => row.email));
+        expect(first).toEqual({
           name: "Renée 王", email: target.email, role: "basic", membershipType: tier.name,
           membershipExpiry: getEffectiveMembershipExpiry(target, await fetchMembershipTermEndsAt(db)),
           faculty: "Arts", major: 'Design, "UX"\nResearch', school: "UBC", studyYear: "1", createdAt: target.created_at,

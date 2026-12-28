@@ -413,3 +413,36 @@ describe("working drafts in Manage Events", () => {
     expect(count()).toBe("Showing 1 of 1 event · filtered from 27");
   });
 });
+
+/** Clicks Export CSV and returns where it posted and the ids it sent. */
+function exportedIds() {
+  const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+  vi.stubGlobal("fetch", fetchMock);
+  fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+  vi.unstubAllGlobals();
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  return { url, ids: JSON.parse(init.body as string).ids as string[] };
+}
+const exportButton = () => screen.getByRole("button", { name: "Export CSV" }) as HTMLButtonElement;
+
+describe("Manage events export", () => {
+  it("sends the matching events from every page, in the order shown", () => {
+    const many = Array.from({ length: 30 }, (_, index) => {
+      const day = String(index + 1).padStart(2, "0");
+      return row(`e${day}`, `Workshop ${day}`, `2026-10-${day}T17:00:00+00:00`, "active", true);
+    });
+    render(<AdminEventsTable rows={[...rows, ...many]} />);
+    openPanel();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Open" }));
+    search("workshop");
+    expect(rowNames()).toHaveLength(25);
+    // Newest first: "newer" is in November; the draft and closed events are filtered out.
+    expect(exportedIds()).toEqual({ url: "/api/admin/events/export", ids: ["newer", ...many.map((item) => item.event.id).reverse()] });
+  });
+
+  it("is disabled when no event matches", () => {
+    render(<AdminEventsTable rows={rows} />);
+    search("nothing");
+    expect(exportButton().disabled).toBe(true);
+  });
+});

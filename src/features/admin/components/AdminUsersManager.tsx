@@ -30,6 +30,7 @@ import { useListPage } from "../hooks/use-list-page";
 import { useRecordRows } from "../hooks/use-record-rows";
 import { toggleSetValue } from "../lib/directory";
 import { ChipFilterSection } from "./ChipFilterSection";
+import { ExportCsvButton } from "./ExportCsvButton";
 
 interface AdminUsersManagerProps {
   /** Every user, from the server. A save re-renders the page with fresh rows. */
@@ -179,48 +180,55 @@ export function AdminUsersManager({ users, membershipTypes }: AdminUsersManagerP
               />
             }
             actions={
-              <SortFilterPanel
-                activeCount={filterCount + (sort === DEFAULT_SORT ? 0 : 1)}
-                summary={formatRowCount(count)}
-                onClearAll={() => {
-                  clearFilters();
-                  setSort(DEFAULT_SORT);
-                }}
-              >
-                <SortFilterSection title="Sort by">
-                  <Select value={sort} onValueChange={(value) => setSort(value as UserSort)}>
-                    <SelectTrigger aria-label="Sort by">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {SORTS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </SortFilterSection>
-                <ChipFilterSection
-                  title="Membership tier"
-                  options={tierOptions}
-                  selected={tierFilter}
-                  onToggle={(value) => setTierFilter((current) => toggleSetValue(current, value))}
+              <>
+                <SortFilterPanel
+                  activeCount={filterCount + (sort === DEFAULT_SORT ? 0 : 1)}
+                  summary={formatRowCount(count)}
+                  onClearAll={() => {
+                    clearFilters();
+                    setSort(DEFAULT_SORT);
+                  }}
+                >
+                  <SortFilterSection title="Sort by">
+                    <Select value={sort} onValueChange={(value) => setSort(value as UserSort)}>
+                      <SelectTrigger aria-label="Sort by">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {SORTS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </SortFilterSection>
+                  <ChipFilterSection
+                    title="Membership tier"
+                    options={tierOptions}
+                    selected={tierFilter}
+                    onToggle={(value) => setTierFilter((current) => toggleSetValue(current, value))}
+                  />
+                  <ChipFilterSection
+                    title="Role access"
+                    options={ROLE_OPTIONS}
+                    selected={roleFilter}
+                    onToggle={(value) => setRoleFilter((current) => toggleSetValue(current, value))}
+                  />
+                </SortFilterPanel>
+                <ExportCsvButton
+                  endpoint="/api/admin/users/export"
+                  ids={results.map((user) => user.id)}
+                  count={count}
                 />
-                <ChipFilterSection
-                  title="Role access"
-                  options={ROLE_OPTIONS}
-                  selected={roleFilter}
-                  onToggle={(value) => setRoleFilter((current) => toggleSetValue(current, value))}
-                />
-              </SortFilterPanel>
+              </>
             }
           />
           <TableCard>
             <Table stickyFirstColumn className="min-w-[56rem]">
               <TableHeader>
                 <TableRow>
-                  {/* No checkbox column: it is for bulk actions (§3.16), and there are none yet. A CSV export would add one here. */}
+                  {/* No checkbox column: it is for bulk actions (§3.16), and there are none yet. */}
                   <TableHead>First name</TableHead>
                   <TableHead>Last name</TableHead>
                   <TableHead>Email</TableHead>

@@ -766,15 +766,20 @@ scrolls there and closes. Enter/Space opens, arrows move, Esc returns focus.
 
 ### 3.16 Table toolbar and selection
 
-- Default: SearchField fills the width; "Sort and filter" on the right. No
-  Select button: bulk-action tables always show a checkbox column.
+- Default: SearchField fills the width; "Sort and filter" on the right, then
+  "Export CSV" (`ExportCsvButton`) on tables that export. No Select button:
+  bulk-action tables always show a checkbox column.
 - Searching filters as you type; clear button once there's text.
 - Rows selected: Sort and filter is replaced by "2 selected", bulk actions
-  (Export to CSV) and Clear selection. Header checkbox selects the current
+  and Clear selection. Header checkbox selects the current
   results.
 - Checkbox selects (own 44px hit area); clicking elsewhere on the row opens the
   drawer.
-- Export follows the view: selected rows, or all current results if none.
+- Export CSV is a secondary button with a download icon, always visible beside
+  Sort and filter; icon only on phones. It follows the view: every row the
+  search and filters leave, on all pages, in the order shown. The tooltip says
+  how many ("Export 38 of 142 users"). Disabled when nothing matches and while
+  a download is pending. Exporting only the selected rows is later work.
 - Wide tables scroll sideways inside the card with a fade; first column stays
   put from 768px up (narrower, every column scrolls, so none hides under a
   pinned one); long values ellipsize.

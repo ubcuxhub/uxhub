@@ -7,7 +7,6 @@ export const SEARCH_ACTIONS: readonly DashboardSearchResult[] = [
   { kind: "action", id: "upcoming", label: "Upcoming events" },
   { kind: "action", id: "pending", label: "Pending applications" },
   { kind: "action", id: "statistics", label: "Club statistics" },
-  { kind: "action", id: "export", label: "Export user data" },
 ];
 export function searchKey(item: SearchReference) { return `${item.kind}:${item.id}`; }
 export function searchDestination(item: SearchReference) {
