@@ -32,6 +32,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ChipFilterSection } from "@/features/admin/components/ChipFilterSection";
+import { ExportCsvButton } from "@/features/admin/components/ExportCsvButton";
 import type { EventTeamsOverview } from "@/lib/supabase-helpers/event-teams";
 
 import {
@@ -52,6 +53,7 @@ import {
 } from "./teams-list";
 
 export interface EventTeamsViewProps {
+  eventId: string;
   /** From `fetchEventTeamsOverview`, read with the admin's client. */
   overview: EventTeamsOverview;
   /** Teams per page; 25 unless a demo wants fewer. */
@@ -109,7 +111,7 @@ function useTeamsListQuery() {
  * deadline, then every team and its members, searchable, sortable and
  * filterable by size and check-in.
  */
-export function EventTeamsView({ overview, pageSize = TEAMS_PAGE_SIZE }: EventTeamsViewProps) {
+export function EventTeamsView({ eventId, overview, pageSize = TEAMS_PAGE_SIZE }: EventTeamsViewProps) {
   const [query, update] = useTeamsListQuery();
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -167,55 +169,62 @@ export function EventTeamsView({ overview, pageSize = TEAMS_PAGE_SIZE }: EventTe
               />
             }
             actions={
-              <SortFilterPanel
-                activeCount={filterCount + (query.sort === DEFAULT_TEAM_SORT ? 0 : 1)}
-                summary={`${results.length} ${results.length === 1 ? NOUN.one : NOUN.other}`}
-                onClearAll={() => update({ sort: DEFAULT_TEAM_SORT, ...EMPTY_TEAM_FILTERS })}
-                className="max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
-              >
-                <SortFilterSection title="Sort by">
-                  <Select
-                    value={query.sort}
-                    onValueChange={(sort) => update({ sort: sort as TeamSort })}
-                  >
-                    <SelectTrigger aria-label="Sort by">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {TEAM_SORTS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </SortFilterSection>
-                <ChipFilterSection
-                  title="Team size"
-                  options={sizes}
-                  selected={new Set(query.sizes)}
-                  onToggle={(value) =>
-                    update({
-                      sizes: toggled(query.sizes, value).sort((a, b) => Number(a) - Number(b)),
-                    })
-                  }
+              <>
+                <SortFilterPanel
+                  activeCount={filterCount + (query.sort === DEFAULT_TEAM_SORT ? 0 : 1)}
+                  summary={`${results.length} ${results.length === 1 ? NOUN.one : NOUN.other}`}
+                  onClearAll={() => update({ sort: DEFAULT_TEAM_SORT, ...EMPTY_TEAM_FILTERS })}
+                  className="max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
+                >
+                  <SortFilterSection title="Sort by">
+                    <Select
+                      value={query.sort}
+                      onValueChange={(sort) => update({ sort: sort as TeamSort })}
+                    >
+                      <SelectTrigger aria-label="Sort by">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TEAM_SORTS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </SortFilterSection>
+                  <ChipFilterSection
+                    title="Team size"
+                    options={sizes}
+                    selected={new Set(query.sizes)}
+                    onToggle={(value) =>
+                      update({
+                        sizes: toggled(query.sizes, value).sort((a, b) => Number(a) - Number(b)),
+                      })
+                    }
+                  />
+                  <ChipFilterSection<TeamCheckInFilter>
+                    title="Check-in"
+                    options={TEAM_CHECK_IN_OPTIONS}
+                    selected={new Set(query.checkIns)}
+                    onToggle={(value) =>
+                      update({
+                        checkIns: TEAM_CHECK_IN_OPTIONS.map((option) => option.value).filter(
+                          (candidate) =>
+                            candidate === value
+                              ? !query.checkIns.includes(candidate)
+                              : query.checkIns.includes(candidate)
+                        ),
+                      })
+                    }
+                  />
+                </SortFilterPanel>
+                <ExportCsvButton
+                  endpoint={`/api/admin/events/${eventId}/teams/export`}
+                  ids={results.map((team) => team.id)}
+                  count={{ shown: results.length, total: teams.length, noun: NOUN }}
                 />
-                <ChipFilterSection<TeamCheckInFilter>
-                  title="Check-in"
-                  options={TEAM_CHECK_IN_OPTIONS}
-                  selected={new Set(query.checkIns)}
-                  onToggle={(value) =>
-                    update({
-                      checkIns: TEAM_CHECK_IN_OPTIONS.map((option) => option.value).filter(
-                        (candidate) =>
-                          candidate === value
-                            ? !query.checkIns.includes(candidate)
-                            : query.checkIns.includes(candidate)
-                      ),
-                    })
-                  }
-                />
-              </SortFilterPanel>
+              </>
             }
           />
 

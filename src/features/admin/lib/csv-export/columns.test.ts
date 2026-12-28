@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { toCsv, type CsvColumn } from "@/lib/csv";
 import type { EventRow } from "@/lib/supabase/models";
 import type { AdminEventTableRow } from "../admin-event-table";
-import { EVENT_COLUMNS, USER_COLUMNS, applicantColumns } from "./columns";
+import { ATTENDEE_COLUMNS, EVENT_COLUMNS, TEAM_MEMBER_COLUMNS, USER_COLUMNS, applicantColumns } from "./columns";
 
 const cells = <Row,>(columns: readonly CsvColumn<Row>[], row: Row) =>
   Object.fromEntries(columns.map((column) => [column.header, column.value(row)]));
@@ -90,5 +90,18 @@ describe("applicant columns", () => {
     const questions = [question("old", "Old", { retired_at: "2026-10-01T00:00:00Z" }), question("new", "New")];
     expect(headers(applicantColumns(questions, [applicant({ new: "Yes" })]))).toEqual([...base, "New"]);
     expect(headers(applicantColumns(questions, [applicant(), applicant({ old: "Yes" })]))).toEqual([...base, "Old", "New"]);
+  });
+});
+
+describe("roster columns", () => {
+  it("lists a team's member, and blanks for a team without any", () => {
+    expect(cells(TEAM_MEMBER_COLUMNS, { team: "Pixel Pushers", name: "Bo Lee", email: "bo@example.test" }))
+      .toEqual({ "Team": "Pixel Pushers", "Name": "Bo Lee", "Email": "bo@example.test" });
+    expect(toCsv(TEAM_MEMBER_COLUMNS, [{ team: "Empty", name: null, email: null }])).toContain('"Empty","",""');
+  });
+  it("gives the check-in time in Pacific Time, blank without one", () => {
+    const ada = { name: "Ada", email: "ada@example.test", checkedInAt: "2026-11-21T03:05:00Z" };
+    expect(cells(ATTENDEE_COLUMNS, ada)).toEqual({ "Name": "Ada", "Email": "ada@example.test", "Checked in at": "2026-11-20 20:05" });
+    expect(cells(ATTENDEE_COLUMNS, { ...ada, checkedInAt: null })["Checked in at"]).toBe("");
   });
 });

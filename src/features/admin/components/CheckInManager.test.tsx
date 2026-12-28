@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { formatEventTime } from "@/lib/date";
 import type { EventRow } from "@/lib/supabase/models";
 import type { ItemCheckInSnapshot } from "@/features/admin/lib/item-check-in";
 const actions = vi.hoisted(() => ({ fetchItemCheckInAction: vi.fn(), mutateItemCheckInAction: vi.fn() }));
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }));
 vi.mock("@/components/ui/toast", () => ({ toast }));
 vi.mock("@/features/admin/check-in-actions", () => actions);
 vi.mock("./CheckInTicketMenu", () => ({
@@ -25,6 +25,10 @@ import { CheckInManager } from "./CheckInManager";
 const snapshot: ItemCheckInSnapshot = { items: [{ id: "a", label: "Opening", starts_at: "2026-11-15T19:00:00Z", ends_at: "2026-11-15T20:00:00Z" }], attendees: [{ id: "ticket", user_id: "user", user_name: "Ada Lovelace", user_email: "ada@test" }], attendance: [] };
 const row = { ticketId: "ticket", attendanceVersion: "version", checkedInAt: "2026-11-15T19:00:00Z", operator: "Morgan", method: "manual" as const };
 const event = { id: "event", name: "Design Sprint" } as EventRow;
+beforeAll(() => {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
+});
 beforeEach(() => {
   vi.clearAllMocks();
 
@@ -189,4 +193,53 @@ it("refreshes the item attendee list and counts after a ticket is voided", async
   await waitFor(() => expect(screen.getByText("No attendees yet")).toBeTruthy());
   expect(screen.queryByText("Ada Lovelace")).toBeNull();
   expect(screen.getByText("0 going")).toBeTruthy();
+});
+
+/** Clicks Export CSV and returns where it posted and the ids it sent. */
+function exportedIds() {
+  const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+  vi.stubGlobal("fetch", fetchMock);
+  fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+  vi.unstubAllGlobals();
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  return { url, ids: JSON.parse(init.body as string).ids as string[] };
+}
+const exportButton = () => screen.getByRole("button", { name: "Export CSV" }) as HTMLButtonElement;
+
+const roster: ItemCheckInSnapshot = {
+  items: [...snapshot.items, { id: "b", label: "Lunch", starts_at: "2026-11-15T21:00:00Z", ends_at: null }],
+  attendees: ["Ada Lovelace", "Grace Hopper", "Adam Smith"].map((user_name, index) => ({
+    id: `t${index}`, user_id: `u${index}`, user_name, user_email: `${index}@test`,
+  })),
+  attendance: [{ ...row, ticketId: "t1" }],
+};
+it("exports the attendees the chip and search leave, in order, for the selected item", async () => {
+  actions.fetchItemCheckInAction.mockResolvedValue(roster);
+  mount(roster);
+  await act(async () => {});
+  expect(exportedIds()).toEqual({ url: "/api/admin/events/event/check-in/a/export", ids: ["t0", "t2"] });
+  cleanup();
+  mount(roster);
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: /^All/ }));
+  expect(exportedIds().ids).toEqual(["t0", "t1", "t2"]);
+  cleanup();
+  mount(roster);
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: /^Checked in ·/ }));
+  expect(exportedIds().ids).toEqual(["t1"]);
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search attendees" }), { target: { value: "ada" } });
+  expect(exportButton().disabled).toBe(true);
+});
+it("holds the export while another item loads, then exports for that item", async () => {
+  actions.fetchItemCheckInAction.mockResolvedValue(roster);
+  mount(roster);
+  await act(async () => {});
+  let finish!: (value: ItemCheckInSnapshot) => void;
+  actions.fetchItemCheckInAction.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Check-in item" }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("option", { name: /^Lunch/ }));
+  expect(exportButton().disabled).toBe(true);
+  await act(async () => finish({ ...roster, attendance: [{ ...row, ticketId: "t0" }] }));
+  expect(exportedIds()).toEqual({ url: "/api/admin/events/event/check-in/b/export", ids: ["t1", "t2"] });
 });
