@@ -50,7 +50,7 @@ function greeting(firstName: string) {
   return name ? `Hi ${name}` : "Hi there";
 }
 
-/** An email's fixed words, in reading order. The builder shows the same ones. */
+/** An email's fixed words, in reading order. The Emails tab shows the same ones. */
 export interface ApplicationEmailCopy {
   subject: string;
   heading: string;
@@ -63,9 +63,8 @@ export interface ApplicationEmailCopy {
 }
 
 /**
- * What each email says. `renderApplicationEmail` sends it and the builder's
- * Decision emails card shows it around the message box, so the two can't
- * drift apart.
+ * What each email says. `renderApplicationEmail` sends it and the event's
+ * Emails tab shows it around the message box, so the two can't drift apart.
  */
 export function applicationEmailCopy({
   kind,

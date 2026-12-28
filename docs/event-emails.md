@@ -1,0 +1,212 @@
+# Event emails tab
+
+Status: step 1 is built (2026-12-28): the tab, its status and usage, and the
+decision messages and reminder choice moved in from the builder. Step 2 isn't,
+so "Application received" has no switch yet and only the decision emails take a
+message ([Build order](#build-order)). How the database side works:
+`supabase/README.md`, "Event emails tab".
+
+Each event gets an **Emails** tab that lists every email the event can send,
+shows what was sent, and lets UX Hub execs add a message to it or turn it off.
+
+## Why
+
+- **Nobody can see whether an email went out.** The app records most sends, but
+  no screen shows them. "Did they get the email?" takes a database query.
+- **The daily cap is invisible.** Decisions, offer reminders and event reminders
+  share 70 emails a day (`supabase/README.md`, "Daily bulk email cap"). After a
+  large release, some applicants hear a day later, and execs can't tell why.
+- **The controls were scattered.** Decision messages were under Applications in
+  the event builder and reminders under Registration. The other emails have no
+  controls.
+
+## Scope
+
+**In:** one tab per event, with sending status, today's usage, custom messages
+and a few on/off switches.
+
+**Out:**
+
+- Editing an email's full text ([Later](#later-club-wide-emails)).
+- Sign-up and password reset emails. Supabase sends them, and a bad edit could
+  lock people out.
+- Membership receipts, which belong to no event.
+- One-off announcements to attendees.
+
+## The tab
+
+`/admin/events/<id>/emails`, in the event manager beside Overview and
+Applications. Every event has it. Rows appear only when they apply: an event
+without applications has no decision emails.
+
+```plain text
+70 of 70 application and reminder emails sent today, across all events. The rest go out after 5:00 PM.
+
+Applications
+Application received      When someone applies                 107 sent
+Accepted                  When decisions are released          40 sent                >
+Waitlisted                When decisions are released          20 sent                >
+Not accepted              When decisions are released          10 sent, 37 waiting    >
+Confirm your spot         24 hours before the offer expires    None yet
+
+Registration
+Registration confirmed    When someone registers               45 sent, 1 failed
+Event reminder            Before the event starts              Scheduled for Jan 14   [1 day before v]
+Refund issued             When a refund goes through           2 sent
+```
+
+Only a row that can be edited has a control: an arrow that opens its message, or
+the reminder's menu, which saves as it changes. "Always on" isn't written on the
+others, to keep the list quiet. "Refund issued" shows for an event with a price
+or a refund. A decision with a message says "Custom message" under its name.
+
+The usage line gives the reset time, midnight UTC in Vancouver. With no cap it
+shows the count alone.
+
+### What each email allows
+
+| Email | On/off | Custom message |
+| --- | --- | --- |
+| Application received | Switch, on by default | Yes |
+| Accepted, waitlisted, not accepted | Always on | Yes (built) |
+| Confirm your spot | Always on | Yes |
+| Registration confirmed | Always on | Yes |
+| Event reminder | Off, 1 day, 2 hours or both (built) | Yes, one for both |
+| Refund issued | Always on | No |
+
+People act on the always-on emails or keep them as records, so execs can't turn
+them off. "Application received" can be off because the portal already shows the
+application as submitted.
+
+### Status
+
+| Label | Meaning |
+| --- | --- |
+| Sent | Resend accepted the email. This doesn't prove it reached the inbox. |
+| Waiting | Due or being sent, or held by the cap, a retry or the next run |
+| Failed | Every attempt failed, or it became too late to send. The app won't try again. |
+| Scheduled for … | Has a known send time that hasn't come |
+| None yet | Nothing sent, due or scheduled ("None sent" once the event is over) |
+
+When nothing can send, the top of the tab says why: the event is a draft (only
+execs get its application emails), it is canceled or over, or student events are
+off. A canceled or ended event still shows its counts, but nothing can be edited.
+
+### Editing a message
+
+Clicking a row opens that email
+(`src/features/admin/components/event-manager/EventEmailEditor.tsx`): a preview
+with a message box in it, and **Send test to me**.
+
+- Only the message is editable: bold, italic, links and lists, up to 1,000
+  characters. The app writes everything else, so a deadline, amount or link
+  can't be deleted or mistyped.
+- A blank message sends the standard email.
+- Each email has its own **Save**. Saving is live at once and reaches every
+  email not sent yet. It never resends one.
+- Tests use the same Resend quota, so the 30-second wait between them stays.
+
+### Moving out of the builder
+
+The **Decision emails** and **Reminder email** cards left the builder, so each
+setting has one home. The builder doesn't link to the tab. The release date and
+"Confirm by" stay in the builder: they decide when applicants see a decision,
+not only when the email goes.
+
+This changes one behaviour: the builder saved these settings with the rest of
+the event, and the tab saves them on their own. An unpublished draft's values
+moved with them.
+
+## How it works
+
+### Where status comes from
+
+No new log. Each email already has a record:
+
+| Email | Record |
+| --- | --- |
+| Decisions, confirm your spot | `application_emails.deliveries` |
+| Application received | The same table |
+| Event reminder | `event_reminders.sends` |
+| Registration confirmed | `purchases.confirmation_email_*` |
+| Refund issued | `purchase_refund_emails` |
+
+- One function, `event_email_status(p_event_id)`, returns a row per email with
+  its sent, waiting and failed counts. It gets "waiting" from the functions the
+  jobs use to pick their work, so the tab and the jobs can't disagree. There is
+  no last send time: the list has nowhere quiet to put it.
+- The delivery tables are in private schemas, so the function is
+  `security definer` and service role only. The page calls it after
+  `requireAdmin()`. It returns counts, never addresses.
+- Today's usage covers all events, because the cap does. It comes from
+  `bulk_emails_used_today()`, which shares its count with `bulk_email.allowance`
+  but not the lock the jobs claim under: a page view shouldn't hold it.
+- Deleting an application or ticket deletes its send records, so a count can go
+  down.
+- A reminder the cap holds until it is too late leaves no record, so it doesn't
+  count as failed.
+
+### Where settings are stored
+
+- **Step 1 changes no storage.** Decision messages stay in
+  `event_application_settings.decision_messages` and the reminder choice stays
+  in `events.reminder_schedule`. The tab writes them through its own actions.
+- **Step 2 adds `event_email_settings`**, one row per event: `messages` (jsonb
+  keyed by email, same format as decision messages) and
+  `application_received_enabled`. Decision messages stay where they are, which
+  avoids moving live data for no visible gain.
+- An event with no row behaves as it does today.
+
+### Risks
+
+| Risk | Handling |
+| --- | --- |
+| A builder tab left open, or an old unpublished draft, overwrites settings saved in the new tab | The builder stops sending both fields, and the server ignores them from older clients and saved drafts |
+| Two execs edit the same message | The save sends the value it loaded. If that changed, it asks the second exec to reload, and their text stays on screen |
+| Execs read "sent" as "delivered" | The label's help text says what it means. Delivery tracking would need Resend webhooks. |
+| A message contradicts the locked text, such as another deadline | The preview shows both together |
+
+## Build order
+
+Each step is its own PR and is useful alone.
+
+0. **Retries for "Application received" and refund emails** (done). It added
+   the records the tab reads.
+1. **The tab** (done): the list, status and today's usage, with the decision messages
+   and reminder choice moved in from the builder.
+2. **More control:** messages for the other emails and the "Application
+   received" switch.
+3. **Per-person detail, if execs need it:** who got each email, and a resend
+   button for failed ones.
+
+Tests to include: the counts match what the jobs claim, members can't call the
+function or the save actions, an old draft can't overwrite a message, and a
+blank message sends the standard email.
+
+## Later: club-wide emails
+
+A separate **Emails** page in the admin sidebar could hold:
+
+- the standard wording every event starts from, editable once for all events
+- usage, waiting and failed emails across all events
+- emails tied to no event, such as membership receipts
+
+An event's custom message would still slot into the standard wording, so the tab
+wouldn't change. A sidebar page suits this better than Club Settings because
+execs would also use it to check sending. Build it when execs ask to change the
+standard wording, or need to follow several events at once.
+
+## Decisions
+
+| Date | Decision | Why |
+| --- | --- | --- |
+| 2026-12-28 | Custom messages, not full text editing | Some text differs per applicant, and mistakes can't be recalled |
+| 2026-12-28 | No link from the builder to the tab | Not needed |
+| 2026-12-28 | Template editing goes in a club-wide page, later | It changes every event, not one |
+
+## Open questions
+
+1. Should every admin and manager be able to edit messages, or only admins? The
+   proposal keeps today's rule: anyone who can edit the event.
+2. Should "Failed" also alert someone, or is showing it in the tab enough? The
+   proposal only shows it.

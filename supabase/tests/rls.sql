@@ -2675,6 +2675,7 @@ $$;
 \ir bulk-email-cap.sql
 \ir purchase-receipts.sql
 \ir refund-emails.sql
+\ir event-emails.sql
 
 do $$ begin
   if has_table_privilege('authenticated','public.check_in_activity','insert')

@@ -4,12 +4,11 @@ import type { Database, Json } from "@/lib/supabase/database.types";
 import { fetchEventMutationResult, eventMutationResult, fetchEventHistoryInfo, fetchEventDeletionBlockers, eventDeletionBlocked } from "@/lib/supabase-helpers/event-mutations";
 import { eventContentProblem, type EventContent } from "./lib/event-content";
 import { searchMentors, searchSponsors } from "@/lib/supabase-helpers/event-people";
-import { isReminderSchedule } from "@/lib/supabase-helpers/event-reminders";
 import { agendaEnvelope, parseDateLocationDraft, dateLocationProblem, dateSessions, type EventDateLocationDraft } from "./lib/event-date-location";
 import { saveEventDraft, fetchEventDraft, eventImageIsReferenced, recoverEventDraftReceipt } from "@/lib/supabase-helpers/event-drafts";
 import { workingDocumentImageUrls, type EventWorkingDocument } from "./lib/event-working-document";
 import { parseEventDescription, descriptionText } from "@/lib/event-description";
-import { DECISION_KINDS, DECISION_MESSAGE_LIMIT, isMessageTooLong, parseDecisionMessages, type DecisionMessages } from "@/lib/decision-messages";
+import { withoutEmailSettings } from "./lib/event-emails";
 import { shortOverviewTooLong } from "./lib/event-overview";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/guards";
@@ -58,7 +57,7 @@ export interface SaveAdminEventInput {
   expectedRevision?: number;
   /** Checked under the same row lock as the write, including cron activation. */
   expectedPublication?: { status: "draft" | "active"; publish_at: string | null } | null;
-  applicationTiming?: { decisions_release_at: string | null; confirmation_deadline: string | null; decision_messages?: DecisionMessages };
+  applicationTiming?: { decisions_release_at: string | null; confirmation_deadline: string | null };
   dateLocation?: EventDateLocationDraft | null;
   content?: EventContent;
   dateLocationRevision?: number;
@@ -202,12 +201,12 @@ export async function saveAdminEventAction(
   input: SaveAdminEventInput
 ): Promise<SaveAdminEventResult> {
   await requireAdmin();
+  input = withoutEmailSettings(input);
 
   if (input.eventId && (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision! < 0)) return { error: "Reload this event before updating; its saved revision is missing." };
   if (input.content) { const problem = eventContentProblem(input.content); if (problem) return { error: problem }; }
   { const problem = publishAtProblem(input.event.status, input.event.publish_at); if (problem) return { error: problem }; }
   if ("agenda_enabled" in input.event && typeof input.event.agenda_enabled !== "boolean") return { error: "Schedule visibility must be on or off." };
-  if ("reminder_schedule" in input.event && !isReminderSchedule(input.event.reminder_schedule)) return { error: "Choose when reminder emails go out." };
   const { min_team_size: min, max_team_size: max, team_deadline: deadline } = input.event;
   if ([min, max].some(value => value != null && (!Number.isSafeInteger(value) || value < 1 || value > 2147483647))) return { error: "Team sizes must be positive whole numbers no greater than 2,147,483,647." };
   if (min != null && max != null && min > max) return { error: "Minimum team size cannot exceed maximum team size." };
@@ -217,12 +216,6 @@ export async function saveAdminEventAction(
     const { decisions_release_at: release, confirmation_deadline: confirm } = input.applicationTiming;
     if ([release, confirm].some(value => value !== null && !isTimestamptz(value))) return { error: "Application timing requires a valid date and time with a timezone." };
     if (release && confirm && Date.parse(confirm) <= Date.parse(release)) return { error: "Confirm by must be later than Release decisions on." };
-    if (input.applicationTiming.decision_messages !== undefined) {
-      const messages = parseDecisionMessages(input.applicationTiming.decision_messages);
-      if (!messages) return { error: "Invalid decision email message." };
-      if (DECISION_KINDS.some(kind => isMessageTooLong(messages[kind]))) return { error: `Decision email messages must be ${DECISION_MESSAGE_LIMIT.toLocaleString("en-CA")} characters or fewer.` };
-      input = { ...input, applicationTiming: { ...input.applicationTiming, decision_messages: messages } };
-    }
   }
   let datePayload = {};
   if (input.dateLocation) {

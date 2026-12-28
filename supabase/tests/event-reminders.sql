@@ -24,11 +24,11 @@ returning id \gset reminder_member_
 
 insert into public.events (
   short_description, starts_at, ends_at,
-  name, description, regular_price, member_price, max_capacity, slug, status
+  name, description, regular_price, member_price, max_capacity, slug, status, reminder_schedule
 )
 values (
   'RLS reminders', now() + interval '20 hours', now() + interval '22 hours', 'RLS Reminders',
-  'RLS event reminders', 0, 0, 10, 'rls-event-reminders', 'draft'
+  'RLS event reminders', 0, 0, 10, 'rls-event-reminders', 'draft', 'off'
 )
 returning id \gset reminder_event_
 
@@ -98,14 +98,11 @@ reset role;
 select set_config('request.jwt.claims', '{}', true);
 \o
 
--- Off by default: nothing is due until the event's admins choose a reminder.
+-- Nothing is due while an event's reminders are off.
 do $$
 declare
   v_event uuid := current_setting('rls.reminder_event_id')::uuid;
 begin
-  if (select reminder_schedule from public.events where id = v_event) <> 'off' then
-    raise exception 'a new event row does not default to off';
-  end if;
   if exists (select 1 from event_reminders.due_work(array[v_event])) then
     raise exception 'a reminder is due while reminders are off';
   end if;

@@ -1748,6 +1748,10 @@ export type Database = {
           ticket_removed: boolean
         }[]
       }
+      bulk_emails_used_today: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       can_edit_application_response: {
         Args: { p_application_id: string; p_question_id: string }
         Returns: boolean
@@ -1916,6 +1920,15 @@ export type Database = {
       event_checkout_amount: {
         Args: { p_event_id: string; p_user_id: string }
         Returns: number
+      }
+      event_email_status: {
+        Args: { p_event_id: string }
+        Returns: {
+          email: string
+          failed: number
+          sent: number
+          waiting: number
+        }[]
       }
       event_has_ended: {
         Args: {
@@ -2191,6 +2204,19 @@ export type Database = {
       save_event_check_in_sessions: {
         Args: { p_event_id: string; p_sessions: Json }
         Returns: Json
+      }
+      save_event_decision_message: {
+        Args: {
+          p_event_id: string
+          p_expected: Json
+          p_kind: string
+          p_message: Json
+        }
+        Returns: boolean
+      }
+      save_event_reminder_schedule: {
+        Args: { p_event_id: string; p_expected: string; p_schedule: string }
+        Returns: boolean
       }
       save_event_working_document: {
         Args: {

@@ -151,13 +151,14 @@ describe("event manager layout", () => {
     }
   });
 
-  it("shows Overview, Agenda and Check-in, without Teams or Applications for an event that has neither", async () => {
+  it("shows Overview, Agenda, Check-in and Emails, without Teams or Applications for an event that has neither", async () => {
     await renderAt(`${BASE}/overview`);
 
     expect(tabs().map((tab) => [tab.textContent, tab.getAttribute("href")])).toEqual([
       ["Overview", `${BASE}/overview`],
       ["Agenda", `${BASE}/agenda`],
       ["Check-in", `${BASE}/check-in`],
+      ["Emails", `${BASE}/emails`],
     ]);
     expect(mocks.toReview).not.toHaveBeenCalled();
   });
@@ -172,6 +173,7 @@ describe("event manager layout", () => {
       "Check-in",
       "Teams",
       "Applications 3",
+      "Emails",
     ]);
     expect(current().map((tab) => tab.textContent)).toEqual(["Teams"]);
   });

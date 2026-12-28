@@ -529,15 +529,13 @@ last_error_code = null`); it goes out on the next run.
 ### Event reminder emails
 
 Ticket holders get a reminder before an event starts, as its admins choose in
-the builder's Registration section ("Reminder email"). The migration
+the event's [Emails tab](#event-emails-tab). The migration
 `*_event_reminder_emails.sql` adds:
 
 - `events.reminder_schedule`: `off`, `1d` (a day before), `2h` (two hours
-  before) or `both`. The column defaults to `off`, so every event that existed
-  when it shipped sends nothing; the builder starts a new event at `1d`
-  (`getInitialFormState`), and a working draft saved before the field existed
-  reads as `off`. The builder's save writes it like any other events column
-  (`save_admin_event_builder` copies every payload key that names one);
+  before) or `both`. Events that existed when it shipped were `off`; a new
+  event starts at the column's default, `1d`. The Emails tab writes it, and the
+  builder never does;
 - the private `event_reminders` schema, whose `sends` table records one row
   per ticket and kind (`1d` or `2h`), unique on `(ticket_id, kind)`, so nobody
   gets the same reminder twice. Voiding or fully refunding a ticket deletes
@@ -627,8 +625,45 @@ by then.
 Count today's bulk emails from a privileged SQL connection:
 
 ```sql
-select 70 - bulk_email.allowance(70, 70, null) as used_of_70;
+select bulk_email.used_today(null);
 ```
+
+`bulk_email.allowance` gets its count from the same function. It also takes the
+lock the jobs claim under, so don't use it just to look.
+
+### Event emails tab
+
+`/admin/events/<id>/emails` (`docs/event-emails.md`) shows what happened to each
+of an event's emails and holds the decision messages and the reminder choice.
+`*_event_emails_tab.sql` adds four functions, all service role only, which the
+page and its actions call after `requireAdmin()`:
+
+- `event_email_status(p_event_id)` returns one row per email with its `sent`,
+  `waiting` and `failed` counts, and never who. It keeps no log of its own.
+  - `waiting` is what the jobs' own `due_work` and `is_due` functions return,
+    plus emails being sent now and, for receipts and refunds, those between
+    tries. A new rule for what is due belongs in those functions.
+  - `failed` was recorded or tried, never sent, and won't be tried again: five
+    attempts, or too late. A decision that changed before its email went out, a
+    reminder switched off and a deleted account aren't failures.
+  - Records from before an email was tracked count as nothing: decisions the
+    backfill marked sent (`BACKFILL`), and unsent receipts nobody tried from
+    before receipt retries (December 28, 2026).
+  - A reminder the cap held until it was stale leaves no record, so it shows
+    nowhere. Its ticket holders are the ones missing from `sent`.
+- `bulk_emails_used_today()` is the daily cap's count, without its lock.
+- `save_event_decision_message(p_event_id, p_kind, p_message, p_expected)` and
+  `save_event_reminder_schedule(p_event_id, p_schedule, p_expected)` return
+  false, and change nothing, when the stored value is no longer `p_expected`.
+  They refuse a canceled or ended event (`EVENT_HISTORY_LOCKED`). Saving a
+  reminder bumps the event's revision, so a builder page open at the time has
+  to reload before it can save.
+
+The builder used to save both settings. `saveAdminEventAction` drops them from
+pages left open since (`withoutEmailSettings`), and `parseWorkingDocument` drops
+them from older drafts. The migration copied the values only a draft's working
+document held to where the jobs read them. `save_admin_event_builder` itself
+still accepts both, for a rollback to older code.
 
 ### Receipt retries
 

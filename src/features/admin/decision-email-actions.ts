@@ -13,7 +13,7 @@ import { errorFields, log } from "@/lib/log";
 
 export interface TestDecisionEmailInput {
   kind: DecisionKind;
-  /** As typed in the builder, saved or not. */
+  /** As typed in the Emails tab, saved or not. */
   message: EventDescription | null;
   eventName: string;
   eventSlug: string;

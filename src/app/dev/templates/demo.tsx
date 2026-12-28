@@ -76,6 +76,7 @@ import type { EventRow } from "@/lib/supabase/models";
 
 import { Composition } from "@/app/dev/_shell/Specimen";
 import { ApplicationReviewFlow, ApplicationsEmpty } from "./application-review";
+import { EMAILS_SCENARIOS, EmailsTemplate } from "./event-emails";
 import { PROFILE_SCENARIOS, ProfileTemplate, type ProfileScenarioId } from "./profile";
 import { SETUP_TEMPLATE_STARTS, SetupTemplate } from "./setup";
 import type { SectionProps } from "@/app/dev/_shell/types";
@@ -86,6 +87,11 @@ const TEMPLATES = [
   { id: "event-builder", title: "Event builder", spec: "§4.4e" },
   { id: "applications", title: "Applications", spec: "proposal" },
   { id: "application-review", title: "Application review", spec: "proposal" },
+  { id: "emails", title: "Event emails, mid-release", spec: "event-emails.md" },
+  { id: "emails-failed", title: "Event emails, one failure", spec: "event-emails.md" },
+  { id: "emails-draft", title: "Event emails, draft event", spec: "event-emails.md" },
+  { id: "emails-no-applications", title: "Event emails, no applications", spec: "event-emails.md" },
+  { id: "emails-unlimited", title: "Event emails, no daily cap", spec: "event-emails.md" },
   { id: "setup-about", title: "Setup, about you", spec: "proposal" },
   { id: "setup-dietary", title: "Setup, dietary needs", spec: "Figma 4289:2" },
   { id: "setup-photo", title: "Setup, choose a photo", spec: "Figma 4292:2" },
@@ -784,6 +790,7 @@ function TemplateBody({ id }: { id: TemplateId }) {
   if (id === "event-builder") return <BuilderTemplate />;
   if (id === "applications") return <ApplicationReviewFlow start="list" />;
   if (id === "application-review") return <ApplicationReviewFlow start="detail" />;
+  if (id in EMAILS_SCENARIOS) return <EmailsTemplate key={id} scenario={EMAILS_SCENARIOS[id]} />;
   if (id in SETUP_TEMPLATE_STARTS) return <SetupTemplate start={SETUP_TEMPLATE_STARTS[id]} />;
   if (id in PROFILE_SCENARIOS) return <ProfileTemplate key={id} scenario={id as ProfileScenarioId} />;
   return <EventsTemplate />;
@@ -833,7 +840,7 @@ function Section({ open }: SectionProps) {
     <div className="flex flex-col gap-10">
       <Composition
         title={`${template.title} (${template.spec}), desktop`}
-        description={`Built from the real components on fixture data: no fetching, no auth. Pick another template with the Force open links above. Laid out at the width of your window; the page container caps at 1152px.${template.id === "event-builder" ? " The section pill floats at the bottom of the window, as it does on the real page." : ""}${template.id.startsWith("application") ? " A design proposal (docs/design/application-review.md): open a row, decide, add a note, then go back; the list keeps its filters, page and your row." : ""}${template.id.startsWith("setup") ? " Member setup at /portal/setup, on the auth shell, with an in-memory fake server (600ms per write). Every step works: Save, Skip, Back, the crop dialog (uploads stay in the browser), and Welcome." : ""}${template.id.startsWith("profile") ? " The Settings dialog's Profile tab (docs/design/profile-settings.md): the real ProfileTab in a static copy of the dialog. Saving is faked per section (800ms debounce, then 600ms); Retry and the photo chooser work." : ""}`}
+        description={`Built from the real components on fixture data: no fetching, no auth. Pick another template with the Force open links above. Laid out at the width of your window; the page container caps at 1152px.${template.id === "event-builder" ? " The section pill floats at the bottom of the window, as it does on the real page." : ""}${template.id.startsWith("application") ? " A design proposal (docs/design/application-review.md): open a row, decide, add a note, then go back; the list keeps its filters, page and your row." : ""}${template.id.startsWith("emails") ? " The event manager's Emails tab (docs/event-emails.md) without the event's header. Saving and test emails are faked (600ms); a saved message shows on its row." : ""}${template.id.startsWith("setup") ? " Member setup at /portal/setup, on the auth shell, with an in-memory fake server (600ms per write). Every step works: Save, Skip, Back, the crop dialog (uploads stay in the browser), and Welcome." : ""}${template.id.startsWith("profile") ? " The Settings dialog's Profile tab (docs/design/profile-settings.md): the real ProfileTab in a static copy of the dialog. Saving is faked per section (800ms debounce, then 600ms); Retry and the photo chooser work." : ""}`}
       >
         <div className="overflow-hidden rounded-xl border border-border-subtle bg-background">
           <TemplateBody id={template.id} />

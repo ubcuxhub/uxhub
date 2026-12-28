@@ -243,10 +243,10 @@ describe("save_admin_event_builder and reminder_schedule", () => {
       p_sponsors: [],
     });
 
-  it("defaults existing and new rows to off", () =>
+  it("starts a new event at a day before", () =>
     withFixtures(async (fixtures) => {
       const event = await fixtures.createEvent({ status: "draft" });
-      expect(event.reminder_schedule).toBe("off");
+      expect(event.reminder_schedule).toBe("1d");
     }));
 
   it("saves the setting in the builder's own write, and leaves it alone when the key is absent", () =>

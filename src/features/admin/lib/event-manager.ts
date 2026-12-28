@@ -46,6 +46,7 @@ const EVENT_MANAGER_TABS: readonly EventManagerTab[] = [
     shows: (event) => event.requires_application,
     count: (counts) => counts.applicationsToReview,
   },
+  { label: "Emails", segment: "emails" },
 ];
 
 export interface EventManagerTabLink {
