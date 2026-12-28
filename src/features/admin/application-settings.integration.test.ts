@@ -58,6 +58,26 @@ describe("application form configuration", () => {
     expect((await fixtures.supabase.from("event_application_settings").update({ offer_deadline_time: null }).eq("event_id", event.id)).error).not.toBeNull();
   }));
 
+  it("moves an upcoming release once applications are decided, but never one applicants can already see", () => withFixtures(async fixtures => {
+    const releaseAt = (decisions_release_at: string) => ({ decisions_release_at, confirmation_deadline: null });
+    const [held, unheld] = [await fixtures.createEvent(), await fixtures.createEvent({ slug: `unheld-${crypto.randomUUID()}` })];
+    const user = await fixtures.createUser();
+    expect((await save(fixtures, held.id, releaseAt("2098-01-01T00:00:00Z"))).error).toBeNull();
+    const decided = await fixtures.supabase.from("event_applications").insert([held, unheld].map(event => ({ event_id: event.id, user_id: user.id, status: "rejected" })));
+    if (decided.error) throw decided.error;
+
+    // Still hidden, so it can move later or earlier.
+    for (const moved of ["2099-01-01T00:00:00Z", "2097-01-01T00:00:00Z"]) {
+      expect((await save(fixtures, held.id, releaseAt(moved))).error).toBeNull();
+      expect(Date.parse((await fetchEventApplicationSettings(fixtures.supabase, held.id))!.decisions_release_at!)).toBe(Date.parse(moved));
+    }
+
+    // Visible: the release has passed, or none was ever set.
+    expect((await save(fixtures, held.id, releaseAt("2020-01-01T00:00:00Z"))).error).toBeNull();
+    expect((await save(fixtures, held.id, releaseAt("2099-01-01T00:00:00Z"))).error?.hint).toBe("EVENT_SETTINGS_CONFLICT");
+    expect((await save(fixtures, unheld.id, releaseAt("2099-01-01T00:00:00Z"))).error?.hint).toBe("EVENT_SETTINGS_CONFLICT");
+  }));
+
   it("rejects reversed timing atomically and accepts elapsed moments or a single setting", () => withFixtures(async fixtures => {
     const event = await fixtures.createEvent();
     const rejected = await save(fixtures, event.id, { ...timing, confirmation_deadline: timing.decisions_release_at });
