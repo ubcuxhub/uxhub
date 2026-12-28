@@ -1,7 +1,7 @@
 import { formatCents } from "@/lib/money";
 
 import { ctaButton, escapeHtml, renderEmailLayout } from "./layout";
-import { detailRow } from "./templates";
+import { detailRow } from "./email-copy";
 
 /**
  * The email a buyer gets for each completed Square refund on one of their

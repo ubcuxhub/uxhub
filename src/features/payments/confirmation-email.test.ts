@@ -43,6 +43,11 @@ vi.mock("@/lib/supabase-helpers/events", () => ({
   fetchEventById: async () => ({ name: "Portfolio Night" }),
 }));
 
+const fetchEventEmailMessage = vi.fn();
+vi.mock("@/lib/supabase-helpers/event-emails", () => ({
+  fetchEventEmailMessage: (...args: unknown[]) => fetchEventEmailMessage(...args),
+}));
+
 const { sendPurchaseConfirmationEmail } = await import("./confirmation-email");
 
 const adminDb = {} as never;
@@ -118,6 +123,7 @@ describe("sendPurchaseConfirmationEmail", () => {
       adminDb,
       "purchase-1"
     );
+    expect(fetchEventEmailMessage).not.toHaveBeenCalled();
     expect(updatePurchase).toHaveBeenCalledWith(
       adminDb,
       "purchase-1",

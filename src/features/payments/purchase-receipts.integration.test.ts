@@ -12,7 +12,9 @@ import {
   claimPurchaseReceipts,
   fetchPurchaseById,
 } from "@/lib/supabase-helpers/purchases";
+import { saveEventEmailMessage } from "@/lib/supabase-helpers/event-emails";
 import { TABLES } from "@/lib/supabase-helpers/tables";
+import { plainDescription } from "@/lib/event-description";
 import type { Database } from "@/lib/supabase/database.types";
 import { clientAs, createIntegrationClient, withFixtures, type Fixtures } from "@/test/integration";
 
@@ -133,6 +135,33 @@ describe("the receipt retry job", () => {
       expect(await run()).toMatchObject({ claimed: 0 });
       await sendPurchaseConfirmationEmail(db, purchase.id);
       expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+    }));
+
+  it.each([["paid", 2000], ["free", 0]])("carries the event's message in a %s ticket's receipt, at once and on a retry", (_name, amount) =>
+    withFixtures(async (fixtures) => {
+      const event = await fixtures.createEvent({ status: "active" });
+      const buyer = await fixtures.createUser();
+      const purchase = await insertPurchase({ user_id: buyer.id, kind: "event_ticket", event_id: event.id, amount_cents: amount });
+      const message = plainDescription("Bring a laptop");
+      await saveEventEmailMessage(db, event.id, "registration_confirmed", message, null);
+      mocks.sendEmail.mockRejectedValueOnce(new mocks.EmailSendError("daily_quota_exceeded"));
+      await sendPurchaseConfirmationEmail(db, purchase.id);
+      expect(await run()).toMatchObject({ sent: 1 });
+      const [[first], [retry]] = mocks.sendEmail.mock.calls;
+      expect(retry).toEqual(first);
+      expect(first.html.indexOf("Bring a laptop")).toBeGreaterThan(first.html.indexOf(purchase.id));
+      expect(first.html).toContain(amount ? "$20.00" : "$0.00");
+
+      // Malformed: the standard receipt, first time and on a retry.
+      await saveEventEmailMessage(db, event.id, "registration_confirmed", ["oops"] as never, message as never);
+      const other = await insertPurchase({ user_id: buyer.id, kind: "event_ticket", event_id: event.id, amount_cents: amount });
+      mocks.sendEmail.mockRejectedValueOnce(new mocks.EmailSendError("daily_quota_exceeded"));
+      await sendPurchaseConfirmationEmail(db, other.id);
+      expect(await run()).toMatchObject({ sent: 1 });
+      for (const [email] of mocks.sendEmail.mock.calls.slice(2)) {
+        expect(email.html).toContain(other.id);
+        expect(email.html).not.toContain("oops");
+      }
     }));
 
   it("skips purchases too old, too recent, sent, unfulfilled or unpaid, and deleted accounts", () =>

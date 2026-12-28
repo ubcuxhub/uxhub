@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { plainDescription } from "@/lib/event-description";
 import { createIntegrationClient, withFixtures, type Fixtures } from "@/test/integration";
 
 import {
@@ -14,6 +15,7 @@ import {
   releaseEventReminders,
   type ReminderSchedule,
 } from "./event-reminders";
+import { saveEventEmailMessage } from "./event-emails";
 import { fetchEventById } from "./events";
 
 const db = createIntegrationClient();
@@ -59,6 +61,27 @@ async function setSchedule(eventId: string, schedule: ReminderSchedule) {
 }
 
 describe("claim_event_reminders", () => {
+  it.each([["1d", 20 * hour], ["2h", hour]] as const)("carries the event's message in the %s reminder, retries included", (kind, startsIn) =>
+    withFixtures(async (fixtures) => {
+      const event = await reminderEvent(fixtures, startsIn, kind);
+      await ticketFor(fixtures, event.id);
+      const next = async () => {
+        const [row] = await claim(event.id);
+        await releaseEventReminders(db, [row.sendId], "rate_limit_exceeded");
+        return row.message;
+      };
+      const first = plainDescription("Doors at 8:30");
+      const second = plainDescription("Doors at 9:00");
+      expect(await next()).toBeNull();
+      await saveEventEmailMessage(db, event.id, "event_reminder", first, null);
+      expect(await next()).toEqual(first);
+      await saveEventEmailMessage(db, event.id, "event_reminder", second, first as never);
+      expect(await next()).toEqual(second);
+      // Malformed: the standard reminder still goes.
+      await saveEventEmailMessage(db, event.id, "event_reminder", "oops" as never, second as never);
+      expect(await next()).toBeNull();
+    }));
+
   it("claims a day-before reminder with what the email needs, once", () =>
     withFixtures(async (fixtures) => {
       const event = await reminderEvent(fixtures, 20 * hour);

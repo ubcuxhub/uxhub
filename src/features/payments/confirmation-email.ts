@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import type { PurchaseRow } from "@/lib/supabase/models";
+import { fetchEventEmailMessage } from "@/lib/supabase-helpers/event-emails";
 import { fetchEventById } from "@/lib/supabase-helpers/events";
 import { errorFields, log } from "@/lib/log";
 import { fetchMembershipTypeById } from "@/lib/supabase-helpers/memberships";
@@ -67,11 +68,15 @@ export async function renderPurchaseConfirmationEmail(
       });
     }
   } else if (purchase.kind === "event_ticket" && purchase.event_id) {
-    const event = await fetchEventById(adminDb, purchase.event_id);
+    const [event, message] = await Promise.all([
+      fetchEventById(adminDb, purchase.event_id),
+      fetchEventEmailMessage(adminDb, purchase.event_id, "registration_confirmed"),
+    ]);
 
     if (event) {
       rendered = renderEventConfirmationEmail({
         event,
+        message,
         purchase,
         userName: formatUserName(recipient),
       });

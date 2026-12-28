@@ -40,6 +40,7 @@ export type SquareWebhookEventUpdate = TablesUpdate<"square_webhook_events">;
 export type EventTicketRow = Tables<"event_tickets">;
 
 export type EventApplicationSettingsRow = Tables<"event_application_settings">;
+export type EventEmailSettingsRow = Tables<"event_email_settings">;
 
 export type EventApplicationRow = Tables<"event_applications">;
 

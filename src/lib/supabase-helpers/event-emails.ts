@@ -1,8 +1,10 @@
-import type { DecisionKind } from "@/lib/decision-messages";
+import { isDecisionKind, parseEmailMessage, type MessageEmail, type SettingsMessageEmail } from "@/lib/email-messages";
 import type { EventDescription } from "@/lib/event-description";
 import type { Json } from "@/lib/supabase/database.types";
+import type { EventEmailSettingsRow } from "@/lib/supabase/models";
 
 import type { ReminderSchedule } from "./event-reminders";
+import { TABLES } from "./tables";
 import type { DbClient } from "./types";
 
 /**
@@ -54,6 +56,23 @@ export async function fetchBulkEmailsUsedToday(serviceClient: DbClient): Promise
   return data ?? 0;
 }
 
+/** The event's email settings, or null while it uses the defaults: no messages, everything on. */
+export async function fetchEventEmailSettings(serviceClient: DbClient, eventId: string): Promise<EventEmailSettingsRow | null> {
+  const { data, error } = await serviceClient.from(TABLES.eventEmailSettings).select("*").eq("event_id", eventId).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+/** One email's message, read as it is sent. Null sends the standard email, as a malformed message does. */
+export async function fetchEventEmailMessage(
+  serviceClient: DbClient,
+  eventId: string,
+  email: SettingsMessageEmail
+): Promise<EventDescription | null> {
+  const messages = (await fetchEventEmailSettings(serviceClient, eventId))?.messages;
+  return parseEmailMessage((messages as Record<string, unknown> | undefined)?.[email]) ?? null;
+}
+
 /** `conflict`: someone changed the value after the page loaded. `locked`: the event is over or gone. */
 export type EmailSettingSaveOutcome = "saved" | "conflict" | "locked";
 
@@ -63,19 +82,33 @@ function saveOutcome({ data, error }: { data: boolean | null; error: { hint?: st
   return data ? "saved" : "conflict";
 }
 
-/** Saves one decision email's message, if the stored one is still `expected`. */
-export async function saveEventDecisionMessage(
+/** Saves one email's message, if the stored one is still `expected`. */
+export async function saveEventEmailMessage(
   serviceClient: DbClient,
   eventId: string,
-  kind: DecisionKind,
+  email: MessageEmail,
   message: EventDescription | null,
   expected: Json
 ): Promise<EmailSettingSaveOutcome> {
+  const values = { p_event_id: eventId, p_message: message as unknown as Json, p_expected: expected };
   return saveOutcome(
-    await serviceClient.rpc("save_event_decision_message", {
+    isDecisionKind(email)
+      ? await serviceClient.rpc("save_event_decision_message", { ...values, p_kind: email })
+      : await serviceClient.rpc("save_event_email_message", { ...values, p_email: email })
+  );
+}
+
+/** Switches the "Application received" email on or off, if it is still `expected`. */
+export async function saveApplicationReceivedEnabled(
+  serviceClient: DbClient,
+  eventId: string,
+  enabled: boolean,
+  expected: boolean
+): Promise<EmailSettingSaveOutcome> {
+  return saveOutcome(
+    await serviceClient.rpc("save_event_application_received", {
       p_event_id: eventId,
-      p_kind: kind,
-      p_message: message as unknown as Json,
+      p_enabled: enabled,
       p_expected: expected,
     })
   );

@@ -1,4 +1,4 @@
-import { parseDecisionMessage } from "@/lib/decision-messages";
+import { parseEmailMessage } from "@/lib/email-messages";
 import type { EventDescription } from "@/lib/event-description";
 
 import type { DbClient } from "./types";
@@ -40,7 +40,7 @@ export interface ClaimedApplicationEmail {
   offerExpiresAt: string | null;
   startsAt: string | null;
   endsAt: string | null;
-  /** The event's message for this decision; null sends the standard email. */
+  /** The event's message for this email; null sends the standard email. */
   message: EventDescription | null;
   /** For `received`: when decisions are released, if still ahead. */
   decisionsReleaseAt: string | null;
@@ -83,8 +83,8 @@ export async function claimApplicationEmails(
         offerExpiresAt: row.offer_expires_at ?? null,
         startsAt: row.starts_at ?? null,
         endsAt: row.ends_at ?? null,
-        // A malformed message must not hold back the decision itself.
-        message: parseDecisionMessage(row.decision_message) ?? null,
+        // A malformed message must not hold back the email itself.
+        message: parseEmailMessage(row.decision_message) ?? null,
         decisionsReleaseAt: row.decisions_release_at ?? null,
       },
     ];
@@ -95,11 +95,14 @@ export interface ReceivedEmailClaim {
   deliveryId: string;
   /** When decisions are released, if that is still ahead. */
   decisionsReleaseAt: string | null;
+  /** The event's message for this email; null sends the standard one. */
+  message: EventDescription | null;
 }
 
 /**
  * Records and claims the "application received" email of an application just
- * submitted. Null when it was already recorded, so only one caller sends it;
+ * submitted. Null when it was already recorded, so only one caller sends it, or
+ * when the event has switched this email off;
  * settle it with `completeApplicationEmail` or `releaseApplicationEmails`, and
  * the job retries it if it didn't go out.
  */
@@ -113,7 +116,11 @@ export async function claimReceivedApplicationEmail(
   if (error) throw error;
   const row = data?.[0];
   return row
-    ? { deliveryId: row.delivery_id, decisionsReleaseAt: row.decisions_release_at ?? null }
+    ? {
+        deliveryId: row.delivery_id,
+        decisionsReleaseAt: row.decisions_release_at ?? null,
+        message: parseEmailMessage(row.message) ?? null,
+      }
     : null;
 }
 

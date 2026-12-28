@@ -18,8 +18,8 @@ import type { EventRow, UserInfoRow } from "@/lib/supabase/models";
  * returns a claim, the email is in the application email queue: if the send
  * below fails or never runs, the scheduled job retries it for two days
  * (supabase/README.md, "Application emails"). Never throws. Null means don't
- * send: it was recorded before, or couldn't be recorded, and an unrecorded
- * send could go out twice.
+ * send: the event switched this email off, it was recorded before, or it
+ * couldn't be recorded, and an unrecorded send could go out twice.
  */
 export async function claimApplicationReceivedEmail(
   applicationId: string
@@ -54,7 +54,7 @@ export async function sendApplicationReceivedEmail({
   user,
   origin,
 }: ApplicationReceivedEmailInput): Promise<void> {
-  const { deliveryId, decisionsReleaseAt } = claim;
+  const { deliveryId, decisionsReleaseAt, message } = claim;
   let failure: { code: string; counted: boolean } | null = null;
 
   if (!origin) {
@@ -69,6 +69,7 @@ export async function sendApplicationReceivedEmail({
         eventUrl: portalApplicationUrl(origin, event.slug),
         offerExpiresAt: null,
         decisionsReleaseAt,
+        message,
       });
       // false: no RESEND_API_KEY (local), which `sendEmail` already logs.
       if (await sendEmail({ html, subject, to: user.email })) {

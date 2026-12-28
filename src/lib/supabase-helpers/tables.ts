@@ -16,6 +16,7 @@ export const TABLES = {
   eventTickets: "event_tickets",
   eventApplications: "event_applications",
   eventApplicationSettings: "event_application_settings",
+  eventEmailSettings: "event_email_settings",
   eventApplicationQuestions: "event_application_questions",
   eventApplicationResponses: "event_application_responses",
   applicationReviewNotes: "application_review_notes",

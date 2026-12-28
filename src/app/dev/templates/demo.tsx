@@ -89,7 +89,7 @@ const TEMPLATES = [
   { id: "application-review", title: "Application review", spec: "proposal" },
   { id: "emails", title: "Event emails, mid-release", spec: "event-emails.md" },
   { id: "emails-failed", title: "Event emails, one failure", spec: "event-emails.md" },
-  { id: "emails-draft", title: "Event emails, draft event", spec: "event-emails.md" },
+  { id: "emails-draft", title: "Event emails, draft event with a switch off", spec: "event-emails.md" },
   { id: "emails-no-applications", title: "Event emails, no applications", spec: "event-emails.md" },
   { id: "emails-unlimited", title: "Event emails, no daily cap", spec: "event-emails.md" },
   { id: "setup-about", title: "Setup, about you", spec: "proposal" },

@@ -91,10 +91,9 @@ describe("renderApplicationEmail", () => {
       expect(html).not.toContain("We know this isn’t the news");
     });
 
-    it("sends the standard email when it is blank, and never joins a reminder", () => {
+    it("sends the standard email when it is blank", () => {
       const standard = renderApplicationEmail({ ...base, kind: "rejected" });
       expect(renderApplicationEmail({ ...base, kind: "rejected", message: [{ type: "paragraph", spans: [{ text: " " }] }] })).toEqual(standard);
-      expect(renderApplicationEmail({ ...base, kind: "offer_reminder", message }).html).not.toContain("Bring a laptop");
     });
   });
 

@@ -26,7 +26,10 @@ import { fetchEventApplicationSettings } from "./event-application-settings";
 import {
   fetchBulkEmailsUsedToday,
   fetchEventEmailStatus,
-  saveEventDecisionMessage,
+  fetchEventEmailMessage,
+  fetchEventEmailSettings,
+  saveApplicationReceivedEnabled,
+  saveEventEmailMessage,
   saveEventReminderSchedule,
 } from "./event-emails";
 import { cancelEvent } from "./event-lifecycle";
@@ -120,8 +123,11 @@ describe("event_email_status", () => {
       for (const client of clients) {
         await expect(fetchEventEmailStatus(client, event.id)).rejects.toMatchObject({ code: "42501" });
         await expect(fetchBulkEmailsUsedToday(client)).rejects.toMatchObject({ code: "42501" });
-        await expect(saveEventDecisionMessage(client, event.id, "accepted", laptop, null)).rejects.toMatchObject({ code: "42501" });
+        await expect(saveEventEmailMessage(client, event.id, "accepted", laptop, null)).rejects.toMatchObject({ code: "42501" });
         await expect(saveEventReminderSchedule(client, event.id, "off", "1d")).rejects.toMatchObject({ code: "42501" });
+        await expect(saveEventEmailMessage(client, event.id, "received", laptop, null)).rejects.toMatchObject({ code: "42501" });
+        await expect(saveApplicationReceivedEnabled(client, event.id, false, true)).rejects.toMatchObject({ code: "42501" });
+        await expect(fetchEventEmailSettings(client, event.id)).rejects.toMatchObject({ code: "42501" });
       }
       expect(await fetchEventApplicationSettings(db, event.id)).toBeNull();
     }));
@@ -137,27 +143,61 @@ describe("saving a message", () => {
       const event = await fixtures.createEvent({ status: "draft" });
       const stored = async () => (await fetchEventApplicationSettings(db, event.id))?.decision_messages;
 
-      expect(await saveEventDecisionMessage(db, event.id, "accepted", laptop, null)).toBe("saved");
+      expect(await saveEventEmailMessage(db, event.id, "accepted", laptop, null)).toBe("saved");
       expect(await stored()).toEqual({ accepted: laptop });
 
       // A second exec, whose page loaded before that save.
-      expect(await saveEventDecisionMessage(db, event.id, "accepted", charger, null)).toBe("conflict");
+      expect(await saveEventEmailMessage(db, event.id, "accepted", charger, null)).toBe("conflict");
       expect(await stored()).toEqual({ accepted: laptop });
       // Another email doesn't conflict, and the first exec's retry succeeds.
-      expect(await saveEventDecisionMessage(db, event.id, "rejected", charger, null)).toBe("saved");
-      expect(await saveEventDecisionMessage(db, event.id, "accepted", laptop, null)).toBe("saved");
+      expect(await saveEventEmailMessage(db, event.id, "rejected", charger, null)).toBe("saved");
+      expect(await saveEventEmailMessage(db, event.id, "accepted", laptop, null)).toBe("saved");
 
-      expect(await saveEventDecisionMessage(db, event.id, "accepted", null, json(laptop))).toBe("saved");
+      expect(await saveEventEmailMessage(db, event.id, "accepted", null, json(laptop))).toBe("saved");
       expect(await stored()).toEqual({ accepted: null, rejected: charger });
+    }));
+
+  it("keeps the other emails' messages in their own settings, with the same checks", () =>
+    withFixtures(async (fixtures) => {
+      const event = await fixtures.createEvent({ status: "draft" });
+      expect(await fetchEventEmailMessage(db, event.id, "registration_confirmed")).toBeNull();
+      expect(await saveEventEmailMessage(db, event.id, "registration_confirmed", laptop, null)).toBe("saved");
+      expect(await saveEventEmailMessage(db, event.id, "registration_confirmed", charger, null)).toBe("conflict");
+      expect(await saveEventEmailMessage(db, event.id, "event_reminder", charger, null)).toBe("saved");
+      expect(await fetchEventEmailSettings(db, event.id)).toEqual({
+        event_id: event.id,
+        messages: { registration_confirmed: laptop, event_reminder: charger },
+        application_received_enabled: true,
+      });
+      expect(await fetchEventApplicationSettings(db, event.id)).toBeNull();
+      expect(await fetchEventEmailMessage(db, event.id, "registration_confirmed")).toEqual(laptop);
+      expect(await saveEventEmailMessage(db, event.id, "registration_confirmed", null, json(laptop))).toBe("saved");
+      expect(await fetchEventEmailMessage(db, event.id, "registration_confirmed")).toBeNull();
+
+      // Only the functions write, even for the service role.
+      const write = await db.from("event_email_settings").update({ application_received_enabled: false }).eq("event_id", event.id);
+      expect(write.error?.code).toBe("42501");
+      const unknown = await db.rpc("save_event_email_message", { p_event_id: event.id, p_email: "refund_issued", p_message: json(laptop), p_expected: null });
+      expect(unknown.error).not.toBeNull();
+    }));
+
+  it("switches Application received against the value it loaded", () =>
+    withFixtures(async (fixtures) => {
+      const event = await fixtures.createEvent({ status: "draft" });
+      expect(await saveApplicationReceivedEnabled(db, event.id, false, true)).toBe("saved");
+      // A retry succeeds; a page that still says "off to on" from before doesn't.
+      expect(await saveApplicationReceivedEnabled(db, event.id, false, true)).toBe("saved");
+      expect(await saveApplicationReceivedEnabled(db, event.id, true, true)).toBe("conflict");
+      expect(await saveApplicationReceivedEnabled(db, event.id, true, false)).toBe("saved");
     }));
 
   it("reaches emails not sent yet, and a blank one sends the standard email", () =>
     withFixtures(async (fixtures) => {
       const event = await sendingEvent(fixtures, 2);
       const claim = async () => (await claimApplicationEmails(db, 1, { dailyCap: null, eventIds: [event.id] }))[0];
-      await saveEventDecisionMessage(db, event.id, "rejected", laptop, null);
+      await saveEventEmailMessage(db, event.id, "rejected", laptop, null);
       expect((await claim()).message).toEqual(laptop);
-      await saveEventDecisionMessage(db, event.id, "rejected", null, json(laptop));
+      await saveEventEmailMessage(db, event.id, "rejected", null, json(laptop));
       expect((await claim()).message).toBeNull();
       // The release time set beside the messages is untouched.
       expect((await fetchEventApplicationSettings(db, event.id))?.decisions_release_at).not.toBeNull();
@@ -174,14 +214,16 @@ describe("saving the reminder choice", () => {
       expect((await fetchEventById(db, event.id))?.reminder_schedule).toBe("both");
     }));
 
-  it("refuses both settings once the event is over or gone", () =>
+  it("refuses every setting once the event is over or gone", () =>
     withFixtures(async (fixtures) => {
       const ended = await fixtures.createEvent({ status: "active", starts_at: at(-3 * hour), ends_at: at(-hour) });
       const canceled = await fixtures.createEvent({ slug: `canceled-${fixtures.tag}`, status: "active" });
       await cancelEvent(db, canceled.id, null, randomUUID());
       for (const id of [ended.id, canceled.id, randomUUID()]) {
         expect(await saveEventReminderSchedule(db, id, "off", "1d")).toBe("locked");
-        expect(await saveEventDecisionMessage(db, id, "accepted", laptop, null)).toBe("locked");
+        expect(await saveEventEmailMessage(db, id, "accepted", laptop, null)).toBe("locked");
+        expect(await saveEventEmailMessage(db, id, "event_reminder", laptop, null)).toBe("locked");
+        expect(await saveApplicationReceivedEnabled(db, id, false, true)).toBe("locked");
       }
     }));
 });
@@ -198,7 +240,7 @@ describe("the event builder", () => {
 
   async function savedInTab(fixtures: Fixtures) {
     const event = await fixtures.createEvent({ status: "draft" });
-    await saveEventDecisionMessage(db, event.id, "accepted", laptop, null);
+    await saveEventEmailMessage(db, event.id, "accepted", laptop, null);
     await saveEventReminderSchedule(db, event.id, "both", "1d");
     return (await fetchEventById(db, event.id))!;
   }

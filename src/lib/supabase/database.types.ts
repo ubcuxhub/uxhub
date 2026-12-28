@@ -677,6 +677,33 @@ export type Database = {
           },
         ]
       }
+      event_email_settings: {
+        Row: {
+          application_received_enabled: boolean
+          event_id: string
+          messages: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          application_received_enabled?: boolean
+          event_id: string
+          messages?: NonNullable<Json>
+        }
+        Update: {
+          application_received_enabled?: boolean
+          event_id?: string
+          messages?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_email_settings_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: true
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       event_links: {
         Row: {
           agenda_item_id: string | null
@@ -1800,6 +1827,7 @@ export type Database = {
           first_name: string
           kind: string
           location: Json
+          message: Json
           send_id: string
           starts_at: string
           ticket_id: string
@@ -1819,6 +1847,7 @@ export type Database = {
         Returns: {
           decisions_release_at: string
           delivery_id: string
+          message: Json
         }[]
       }
       claim_refund_emails: {
@@ -2201,6 +2230,10 @@ export type Database = {
         Args: { p_event_id: string; p_questions: Json }
         Returns: Json
       }
+      save_event_application_received: {
+        Args: { p_enabled: boolean; p_event_id: string; p_expected: boolean }
+        Returns: boolean
+      }
       save_event_check_in_sessions: {
         Args: { p_event_id: string; p_sessions: Json }
         Returns: Json
@@ -2210,6 +2243,15 @@ export type Database = {
           p_event_id: string
           p_expected: Json
           p_kind: string
+          p_message: Json
+        }
+        Returns: boolean
+      }
+      save_event_email_message: {
+        Args: {
+          p_email: string
+          p_event_id: string
+          p_expected: Json
           p_message: Json
         }
         Returns: boolean

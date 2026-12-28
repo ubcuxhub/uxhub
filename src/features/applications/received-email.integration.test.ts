@@ -13,6 +13,8 @@ import {
   completeApplicationEmail,
   releaseApplicationEmails,
 } from "@/lib/supabase-helpers/application-emails";
+import { fetchEventEmailStatus, saveApplicationReceivedEnabled, saveEventEmailMessage } from "@/lib/supabase-helpers/event-emails";
+import { plainDescription } from "@/lib/event-description";
 import type { Database } from "@/lib/supabase/database.types";
 import { clientAs, createIntegrationClient, withFixtures, type Fixtures } from "@/test/integration";
 
@@ -172,6 +174,56 @@ describe("the application received email", () => {
         expect(mocks.sendEmail).toHaveBeenCalledTimes(2);
       })
   );
+
+  it("carries the event's message, as it is when each one sends", () =>
+    withFixtures(async (fixtures) => {
+      const event = await applicationEvent(fixtures, null);
+      await saveEventEmailMessage(db, event.id, "received", plainDescription("Questions? Ask us"), null);
+      mocks.sendEmail.mockRejectedValueOnce(new mocks.EmailSendError("daily_quota_exceeded"));
+      await sendNow(event, await apply(fixtures, event));
+      await saveEventEmailMessage(db, event.id, "received", plainDescription("Join the Discord"), plainDescription("Questions? Ask us") as never);
+      expect(await runJob()).toMatchObject({ sent: 1 });
+      const [[first], [retry]] = mocks.sendEmail.mock.calls;
+      expect(first.html).toContain("Questions? Ask us");
+      expect(retry.html).toContain("Join the Discord");
+      expect(retry.html).not.toContain("Questions? Ask us");
+
+      // Malformed: the standard email goes, first time and on a retry.
+      await saveEventEmailMessage(db, event.id, "received", { oops: true } as never, plainDescription("Join the Discord") as never);
+      mocks.sendEmail.mockRejectedValueOnce(new mocks.EmailSendError("daily_quota_exceeded"));
+      await sendNow(event, await apply(fixtures, event));
+      expect(await runJob()).toMatchObject({ sent: 1 });
+      for (const [email] of mocks.sendEmail.mock.calls.slice(2)) {
+        expect(email.html).toContain("UX Hub execs will review it");
+        expect(email.html).not.toContain("oops");
+      }
+    }));
+
+  it("stops while switched off, and never emails those who applied then", () =>
+    withFixtures(async (fixtures) => {
+      const event = await applicationEvent(fixtures, null);
+      const counts = async () => (await fetchEventEmailStatus(db, event.id)).received;
+      await sendNow(event, await apply(fixtures, event));
+      const waiting = await apply(fixtures, event);
+      await queue(waiting.applicationId);
+      expect(await counts()).toEqual({ sent: 1, waiting: 1, failed: 0 });
+
+      await saveApplicationReceivedEnabled(db, event.id, false, true);
+      const during = await apply(fixtures, event);
+      await sendNow(event, during);
+      expect(await runJob()).toMatchObject({ claimed: 0 });
+      expect(await counts()).toEqual({ sent: 1, waiting: 0, failed: 0 });
+      // Too late to send by now, but stopped rather than failed.
+      await update(waiting.applicationId, { submitted_at: at(-3 * day) });
+      expect(await counts()).toEqual({ sent: 1, waiting: 0, failed: 0 });
+      await update(waiting.applicationId, { submitted_at: at(-hour) });
+
+      // On again: the one that was already waiting resumes, and nobody else.
+      await saveApplicationReceivedEnabled(db, event.id, true, false);
+      expect((await claimDue()).map((claim) => claim.applicationId)).toEqual([waiting.applicationId]);
+      await sendNow(event, await apply(fixtures, event));
+      expect(mocks.sendEmail).toHaveBeenCalledTimes(2);
+    }));
 
   it("isn't sent by the job when the first send worked, or while it is under way", () =>
     withFixtures(async (fixtures) => {

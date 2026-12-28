@@ -46,6 +46,7 @@ export function POST(request: Request) {
         startsAt: claim.startsAt,
         endsAt: claim.endsAt,
         location: claim.location,
+        message: claim.message,
       }),
     complete: (id, outcome) => completeEventReminder(supabaseAdmin, id, outcome),
     release: (ids, reason) => releaseEventReminders(supabaseAdmin, ids, reason),

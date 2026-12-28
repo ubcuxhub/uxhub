@@ -204,10 +204,13 @@ begin
   -- Sent two days ago: the reminder is due, and claimed once.
   update application_emails.deliveries set sent_at = now() - interval '2 days'
   where application_id = v_application and kind = 'accepted';
+  insert into public.event_email_settings (event_id, messages)
+  values (v_event, '{"offer_reminder": "the reminder''s message", "accepted": "not read"}');
   select * into v_claim from public.claim_application_emails(25, array[v_event]) c
   where c.application_id = v_application;
-  if v_claim.kind is distinct from 'offer_reminder' then
-    raise exception 'the reminder was not claimed: %', row_to_json(v_claim);
+  if v_claim.kind is distinct from 'offer_reminder'
+    or v_claim.decision_message is distinct from '"the reminder''s message"'::jsonb then
+    raise exception 'the reminder was not claimed with its message: %', row_to_json(v_claim);
   end if;
   perform public.complete_application_email(v_claim.delivery_id, true, null);
   if exists (select 1 from public.claim_application_emails(25, array[v_event]) c

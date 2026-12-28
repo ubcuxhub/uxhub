@@ -451,8 +451,9 @@ migration `*_application_emails.sql` adds:
   does nothing.
 
 `claim_application_emails` also returns the event's custom message for the
-decision (`event_application_settings.decision_messages`, added by
-`*_decision_email_messages.sql`). `application_emails.due_work` decides what is due. It emailed published events
+email as `decision_message`: a decision's from
+`event_application_settings.decision_messages` (`*_decision_email_messages.sql`),
+the others' from [`event_email_settings`](#event-emails-tab). `application_emails.due_work` decides what is due. It emailed published events
 only until `*_draft_event_application_emails.sql`, which adds draft events for
 staff applicants (admins and managers), so execs can test the flow on an
 unpublished event; members on an event that went back to Draft still get
@@ -658,6 +659,24 @@ page and its actions call after `requireAdmin()`:
   They refuse a canceled or ended event (`EVENT_HISTORY_LOCKED`). Saving a
   reminder bumps the event's revision, so a builder page open at the time has
   to reload before it can save.
+
+`*_event_email_messages.sql` adds `event_email_settings`, one row per event that
+changed something: `messages` (jsonb keyed by `received`, `offer_reminder`,
+`registration_confirmed` or `event_reminder`; decisions keep theirs in
+`event_application_settings`) and `application_received_enabled`. No row means
+no messages and on. The service role can read it, and only
+`save_event_email_message` and `save_event_application_received` write it, with
+the same checks as above. No browser role can reach it.
+
+- Every send reads the message as it goes out: the two application claims and
+  `claim_event_reminders` return it, and `renderPurchaseConfirmationEmail`
+  reads it for an event ticket's receipt, first try or retry. A message that
+  doesn't parse counts as none.
+- While "Application received" is off, `claim_received_application_email`
+  records nothing and `due_work` skips the ones waiting for a retry. The job
+  only sends recorded emails, so switching it on again emails nobody who applied
+  in between. The ones already waiting resume, for two days from submission.
+  Until then the tab counts them as neither waiting nor failed.
 
 The builder used to save both settings. `saveAdminEventAction` drops them from
 pages left open since (`withoutEmailSettings`), and `parseWorkingDocument` drops
