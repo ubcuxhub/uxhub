@@ -26,7 +26,7 @@ export default async function EventTeamsPage({
 
   return (
     <PageContainer>
-      <EventTeamsView overview={overview} />
+      <EventTeamsView eventId={eventId} overview={overview} />
     </PageContainer>
   );
 }

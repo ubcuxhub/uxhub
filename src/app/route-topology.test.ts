@@ -28,6 +28,8 @@ function matchRoutes(defaultAppPaths = defaults) {
 
 const handlers = [
   "/api/admin/events/[eventId]/applicants/export",
+  "/api/admin/events/[eventId]/check-in/[itemId]/export",
+  "/api/admin/events/[eventId]/teams/export",
   "/api/admin/events/export",
   "/api/admin/users/[userId]/photo",
   "/api/admin/users/export",

@@ -51,7 +51,7 @@ const teamCells = () =>
 
 describe("EventTeamsView", () => {
   it("shows the stats, the size of each team and None for an empty spot", () => {
-    render(<EventTeamsView overview={overview()} />);
+    render(<EventTeamsView eventId="e1" overview={overview()} />);
     const card = (name: string) => screen.getByRole("group", { name }).textContent;
     expect(card("Teams")).toContain("8");
     expect(card("Teams")).toContain("2 full · 6 with open spots");
@@ -73,7 +73,7 @@ describe("EventTeamsView", () => {
   });
 
   it("pages, searches team and member names, and keeps the view in the URL", () => {
-    render(<EventTeamsView overview={overview()} pageSize={6} />);
+    render(<EventTeamsView eventId="e1" overview={overview()} pageSize={6} />);
     expect(teamCells()).toHaveLength(6);
     expect(screen.getByText("Showing 1–6 of 8 teams")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /next page/i }));
@@ -96,7 +96,7 @@ describe("EventTeamsView", () => {
   });
 
   it("filters by size and check-in from the panel, and resets", () => {
-    render(<EventTeamsView overview={overview()} />);
+    render(<EventTeamsView eventId="e1" overview={overview()} />);
     fireEvent.click(screen.getByRole("button", { name: "Sort and filter" }));
     const panel = screen.getByRole("dialog", { name: "Sort and filter" });
     const group = (name: string) => within(panel).getAllByRole("group", { name })[0];
@@ -124,21 +124,47 @@ describe("EventTeamsView", () => {
 
   it("opens on a sort from the URL", () => {
     window.history.replaceState(null, "", "/admin/events/e1/teams?sort=largest");
-    render(<EventTeamsView overview={overview()} />);
+    render(<EventTeamsView eventId="e1" overview={overview()} />);
     expect(teamCells().slice(0, 2)).toEqual(["Team D", "Team H"]);
     expect(screen.getByRole("button", { name: "Sort and filter, 1 active" })).toBeTruthy();
   });
 
   it("shows sizes without a limit", () => {
-    render(<EventTeamsView overview={overview(3, null)} />);
+    render(<EventTeamsView eventId="e1" overview={overview(3, null)} />);
     expect(screen.getByRole("group", { name: "Teams" }).textContent).toContain("No size limit");
     expect(within(screen.getAllByRole("row")[3]).getAllByRole("cell")[1].textContent).toBe("3");
   });
 
   it("says when there are no teams yet", () => {
-    render(<EventTeamsView overview={overview(0)} />);
+    render(<EventTeamsView eventId="e1" overview={overview(0)} />);
     expect(screen.getByRole("heading", { name: "No teams yet" })).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByRole("group", { name: "On a team" }).textContent).toContain("of 2 going · 2 to place");
+  });
+});
+
+/** Clicks Export CSV and returns where it posted and the ids it sent. */
+function exportedIds() {
+  const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+  vi.stubGlobal("fetch", fetchMock);
+  fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+  vi.unstubAllGlobals();
+  const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+  return { url, ids: JSON.parse(init.body as string).ids as string[] };
+}
+const exportButton = () => screen.getByRole("button", { name: "Export CSV" }) as HTMLButtonElement;
+
+describe("Teams export", () => {
+  it("sends the matching teams from every page, in the order shown", () => {
+    window.history.replaceState(null, "", "/admin/events/e1/teams?sort=largest&size=3,4&page=2");
+    render(<EventTeamsView eventId="e1" overview={overview()} pageSize={3} />);
+    expect(teamCells()).toEqual(["Team G"]);
+    expect(exportedIds()).toEqual({ url: "/api/admin/events/e1/teams/export", ids: ["t3", "t7", "t2", "t6"] });
+  });
+
+  it("is disabled when no team matches", () => {
+    window.history.replaceState(null, "", "/admin/events/e1/teams?q=nobody");
+    render(<EventTeamsView eventId="e1" overview={overview()} />);
+    expect(exportButton().disabled).toBe(true);
   });
 });

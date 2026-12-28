@@ -19,12 +19,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { CheckInTarget, checkInItemContext } from "./CheckInTarget";
 import { CheckInTicketMenu } from "./CheckInTicketMenu";
 import { CheckInFeedback } from "./CheckInFeedback";
+import { ExportCsvButton } from "./ExportCsvButton";
 import { ScanTicketsCard } from "./ScanTicketsCard";
 import { useItemCheckIn } from "@/features/admin/hooks/use-item-check-in";
 import { checkInBackLabel, checkInReturnTo, checkInPath, type ItemCheckInSnapshot, type ItemAttendance } from "@/features/admin/lib/item-check-in";
 import { searchCheckInAttendees } from "@/features/admin/lib/check-in-search";
 import type { EventRow } from "@/lib/supabase/models";
 import { formatEventTime } from "@/lib/date";
+
+const ATTENDEE_NOUN = { one: "attendee", other: "attendees" };
 
 export function CheckInManager({ eventId, initialItemId, initialSnapshot, phoneLinks, returnTo }: { eventId: string; /** Named by the event manager's header. */ event: EventRow; initialItemId: string | null; initialSnapshot: ItemCheckInSnapshot; phoneLinks: Record<string, ReactNode>; returnTo?: string }) {
   const state = useItemCheckIn(eventId, initialItemId, initialSnapshot, false, returnTo);
@@ -123,7 +126,16 @@ export function CheckInManager({ eventId, initialItemId, initialSnapshot, phoneL
             <FilterChip pressed={filter === "checked"} onPressedChange={() => setFilter("checked")} count={count}>Checked in ·</FilterChip>
             <FilterChip pressed={filter === "all"} onPressedChange={() => setFilter("all")} count={total}>All ·</FilterChip>
           </FilterChipGroup>
-          <SearchField label="Search attendees" placeholder="Search attendees" value={search} onValueChange={setSearch} resultCount={matches.length} />
+          {/* The button wraps under the search field where the column is too narrow for both. */}
+          <div className="flex flex-wrap items-center gap-3">
+            <SearchField className="min-w-56 flex-1" label="Search attendees" placeholder="Search attendees" value={search} onValueChange={setSearch} resultCount={matches.length} />
+            <ExportCsvButton
+              endpoint={`/api/admin/events/${eventId}/check-in/${target.id}/export`}
+              ids={matches.map(a => a.id)}
+              count={{ shown: matches.length, total, noun: ATTENDEE_NOUN }}
+              disabled={!state.enabled}
+            />
+          </div>
           {matches.length ? <ul className="overflow-hidden rounded-xl border border-border">{matches.map(a => {
             const row = attendance.get(a.id);
             return <ListRow key={a.id} variant="compact" name={a.user_name} supporting={row ? <StatusBadge status="checked_in" label={`Checked in at ${formatEventTime(row.checkedInAt)}`} /> : null} action={<div className="flex items-center gap-1">{row ? rowAction(row) : <Button variant="secondary" disabled={!state.enabled} onClick={() => void manual(a.id)}>Check in</Button>}<CheckInTicketMenu attendee={a} onVoided={() => { void state.refresh(); }} /></div>} />;

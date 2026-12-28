@@ -16,6 +16,7 @@ import { YEAR_LABELS } from "@/lib/constants";
 import type { CsvColumn } from "@/lib/csv";
 import { pacificDate, timestamptzToDatetimeLocal } from "@/lib/date";
 import type { ApplicantExportRecord } from "@/lib/supabase-helpers/applicant-export";
+import type { AttendeeExportRecord, TeamExportRecord } from "@/lib/supabase-helpers/roster-export";
 import type { UserExportRecord } from "@/lib/supabase-helpers/user-export";
 import type { EventApplicationQuestionRow } from "@/lib/supabase/models";
 
@@ -48,6 +49,18 @@ export const EVENT_COLUMNS: readonly CsvColumn<AdminEventTableRow>[] = [
     // Blank, not 0, for an event that takes no applications.
     value: ({ event, applicationsToReview }) => (event.requires_application ? applicationsToReview : null),
   },
+];
+
+export const TEAM_MEMBER_COLUMNS: readonly CsvColumn<TeamExportRecord>[] = [
+  { header: "Team", value: (member) => member.team },
+  { header: "Name", value: (member) => member.name },
+  { header: "Email", value: (member) => member.email },
+];
+
+export const ATTENDEE_COLUMNS: readonly CsvColumn<AttendeeExportRecord>[] = [
+  { header: "Name", value: (attendee) => attendee.name },
+  { header: "Email", value: (attendee) => attendee.email },
+  { header: "Checked in at", value: (attendee) => pacificDateTime(attendee.checkedInAt) },
 ];
 
 type ApplicantRow = ApplicantExportRecord & { state: ApplicationReviewState };

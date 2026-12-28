@@ -779,7 +779,9 @@ scrolls there and closes. Enter/Space opens, arrows move, Esc returns focus.
   Sort and filter; icon only on phones. It follows the view: every row the
   search and filters leave, on all pages, in the order shown. The tooltip says
   how many ("Export 38 of 142 users"). Disabled when nothing matches and while
-  a download is pending. Exporting only the selected rows is later work.
+  a download is pending. A list without Sort and filter (check-in's Attendees)
+  has it beside the search field. Exporting only the selected rows is later
+  work.
 - Wide tables scroll sideways inside the card with a fade; first column stays
   put from 768px up (narrower, every column scrolls, so none hides under a
   pinned one); long values ellipsize.

@@ -68,16 +68,16 @@ function EventTeamsViewDemo() {
           title="After the team deadline"
           description="UXathon 2027: 12 teams of up to 4, 48 going, 7 to place. Six teams a page here, to show paging. Search, sort and filters write to the URL."
         >
-          <EventTeamsView overview={LOCKED} pageSize={6} />
+          <EventTeamsView eventId="demo" overview={LOCKED} pageSize={6} />
         </Composition>
         <Composition
           title="Before the deadline, no size limit"
           description="Sizes show without a limit and no team is full."
         >
-          <EventTeamsView overview={OPEN} />
+          <EventTeamsView eventId="demo" overview={OPEN} />
         </Composition>
         <Composition title="No teams yet">
-          <EventTeamsView overview={EMPTY} />
+          <EventTeamsView eventId="demo" overview={EMPTY} />
         </Composition>
       </div>
     </Suspense>
