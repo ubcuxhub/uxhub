@@ -391,8 +391,9 @@ move into the future (`EVENT_SETTINGS_CONFLICT`).
 Applicants get plain emails through Resend
 (`src/lib/email/application-templates.ts`). The copy is fixed, apart from the
 message execs can add to each ([below](#decision-email-messages)).
-"Application received" goes out right after submission, unless the event has
-switched it off in its Emails tab. A production-only job
+"Application received" goes out right after submission. An event can switch off
+any of these but Accepted in its Emails tab, and switching one on again never
+sends what was missed ([event-emails.md](event-emails.md)). A production-only job
 sends the others within about five minutes of becoming due, up to a daily cap (setup and
 limits: supabase/README.md, "Application emails" and "Daily bulk email cap"):
 
@@ -439,10 +440,10 @@ the decision, the deadline and the link are always the app's own.
 
 - The message goes between the intro and the closing words. In a rejection it
   replaces the closing paragraph. Left blank, the standard email goes out.
-- Each message has its own **Save**, live at once, to
+- Each email has its own **Save**, live at once, which writes its message to
   `event_application_settings.decision_messages` (staff-read). The job reads
   them when it claims an email, so an edit reaches every email not sent yet.
-  A save is refused when someone else changed the message first, and once the
+  A save is refused when someone else changed the email first, and once the
   event is canceled or over. The builder can't change them.
 - The offer reminder and "Application received" have their own messages, in the
   same tab, stored in `event_email_settings`.

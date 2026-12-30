@@ -12,10 +12,10 @@ import {
   claimPurchaseReceipts,
   fetchPurchaseById,
 } from "@/lib/supabase-helpers/purchases";
-import { saveEventEmailMessage } from "@/lib/supabase-helpers/event-emails";
 import { TABLES } from "@/lib/supabase-helpers/tables";
 import { plainDescription } from "@/lib/event-description";
 import type { Database } from "@/lib/supabase/database.types";
+import { changeEventEmail } from "@/test/event-emails";
 import { clientAs, createIntegrationClient, withFixtures, type Fixtures } from "@/test/integration";
 
 vi.mock("server-only", () => ({}));
@@ -143,7 +143,7 @@ describe("the receipt retry job", () => {
       const buyer = await fixtures.createUser();
       const purchase = await insertPurchase({ user_id: buyer.id, kind: "event_ticket", event_id: event.id, amount_cents: amount });
       const message = plainDescription("Bring a laptop");
-      await saveEventEmailMessage(db, event.id, "registration_confirmed", message, null);
+      await changeEventEmail(db, event.id, "registration_confirmed", { message });
       mocks.sendEmail.mockRejectedValueOnce(new mocks.EmailSendError("daily_quota_exceeded"));
       await sendPurchaseConfirmationEmail(db, purchase.id);
       expect(await run()).toMatchObject({ sent: 1 });
@@ -153,7 +153,7 @@ describe("the receipt retry job", () => {
       expect(first.html).toContain(amount ? "$20.00" : "$0.00");
 
       // Malformed: the standard receipt, first time and on a retry.
-      await saveEventEmailMessage(db, event.id, "registration_confirmed", ["oops"] as never, message as never);
+      await changeEventEmail(db, event.id, "registration_confirmed", { message: ["oops"] as never });
       const other = await insertPurchase({ user_id: buyer.id, kind: "event_ticket", event_id: event.id, amount_cents: amount });
       mocks.sendEmail.mockRejectedValueOnce(new mocks.EmailSendError("daily_quota_exceeded"));
       await sendPurchaseConfirmationEmail(db, other.id);

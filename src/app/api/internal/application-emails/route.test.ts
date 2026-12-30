@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   flags: { studentEvents: true },
   claim: vi.fn(),
   complete: vi.fn(),
+  stillOn: vi.fn(),
   release: vi.fn(),
   send: vi.fn(),
   info: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock("@/lib/supabase-helpers/application-emails", () => ({
   completeApplicationEmail: mocks.complete,
   releaseApplicationEmails: mocks.release,
 }));
+vi.mock("@/lib/supabase-helpers/event-emails", () => ({ isClaimedEmailStillOn: mocks.stillOn }));
 vi.mock("@/lib/email/client", () => {
   class EmailSendError extends Error {
     constructor(readonly code: string, message: string) {
@@ -88,6 +90,7 @@ beforeEach(() => {
   mocks.flags.studentEvents = true;
   mocks.claim.mockResolvedValue([]);
   mocks.complete.mockResolvedValue(1);
+  mocks.stillOn.mockResolvedValue(true);
   mocks.release.mockImplementation(async (_db, ids: string[]) => ids.length);
   mocks.send.mockResolvedValue(true);
 });
@@ -287,4 +290,13 @@ describe("sending", () => {
     expect(mocks.error).toHaveBeenCalledWith("application.email_claim_failed", { code: "08006" });
     expect(mocks.send).not.toHaveBeenCalled();
   });
+});
+
+it("hands back an email switched off after it was claimed, and sends the rest", async () => {
+  mocks.claim.mockResolvedValue([claim(1), claim(2)]);
+  mocks.stillOn.mockImplementation(async (_db, id: string) => id !== "delivery-1");
+  const response = await run(request());
+  expect(await response.json()).toEqual({ claimed: 2, sent: 1, failed: 0, released: 1 });
+  expect(mocks.release).toHaveBeenCalledExactlyOnceWith({}, ["delivery-1"], "SWITCHED_OFF");
+  expect(mocks.complete).toHaveBeenCalledExactlyOnceWith({}, "delivery-2", { sent: true });
 });

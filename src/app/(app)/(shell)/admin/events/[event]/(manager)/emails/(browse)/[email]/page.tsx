@@ -4,7 +4,6 @@ import { EventEmailPanel } from "@/features/admin/components/event-manager/Event
 import { loadEventEmails } from "@/features/admin/lib/load-event-emails";
 import { resolveAdminEventId } from "@/features/admin/lib/resolve-event-param";
 import { requireAdmin } from "@/lib/auth/guards";
-import { isMessageEmail } from "@/lib/email-messages";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -27,9 +26,9 @@ export default async function EventEmailPage({ params }: { params: Promise<{ eve
       context={emails.context}
       email={email}
       title={name}
-      message={isMessageEmail(email) ? emails.messages[email] : null}
-      reminderSchedule={emails.reminderSchedule}
-      applicationReceived={emails.applicationReceived}
+      setting={emails.settings[email]}
+      capWarning={email === "event_reminder" ? emails.capWarning : null}
+      now={emails.now}
       locked={emails.locked}
     />
   );

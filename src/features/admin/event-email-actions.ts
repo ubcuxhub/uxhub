@@ -13,15 +13,10 @@ import { getHeadersOrigin } from "@/lib/http/request-origin";
 import { errorFields, log } from "@/lib/log";
 import type { Json } from "@/lib/supabase/database.types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import {
-  saveApplicationReceivedEnabled,
-  saveEventEmailMessage,
-  saveEventReminderSchedule,
-  type EmailSettingSaveOutcome,
-} from "@/lib/supabase-helpers/event-emails";
+import { isAlwaysOn, saveEventEmail, type EventEmailSaveOutcome } from "@/lib/supabase-helpers/event-emails";
 import { fetchEventApplicationSettings } from "@/lib/supabase-helpers/event-application-settings";
 import { fetchEventById } from "@/lib/supabase-helpers/events";
-import { isReminderSchedule, type ReminderSchedule } from "@/lib/supabase-helpers/event-reminders";
+import { isEventReminderKind, type EventReminderKind } from "@/lib/supabase-helpers/event-reminders";
 import { isUuid } from "@/lib/uuid";
 
 import { eventEmailContext, eventEmailCopy } from "./lib/event-email-preview";
@@ -30,12 +25,12 @@ export type SaveEventEmailResult = { ok: true } | { ok: false; error: string };
 
 const SAVE_FAILED = "Couldn’t save. Try again.";
 
-const REFUSALS: Record<Exclude<EmailSettingSaveOutcome, "saved">, string> = {
-  conflict: "Someone else changed this since you opened it. Reload the page to see their version.",
+const REFUSALS: Record<Exclude<EventEmailSaveOutcome, "saved">, string> = {
+  conflict: "Someone else changed this email since you opened it, so nothing was saved. Reload the page to see their version.",
   locked: "This event is over, so its emails can’t be changed.",
 };
 
-/** The value a page loaded, sent back as JSON. Undefined when it isn't JSON. */
+/** What a page loaded, sent back as JSON. Undefined when it isn't JSON. */
 function parseVersion(version: unknown): Json | undefined {
   if (typeof version !== "string") return undefined;
   try {
@@ -45,72 +40,55 @@ function parseVersion(version: unknown): Json | undefined {
   }
 }
 
-async function save(eventId: string, setting: string, write: () => Promise<EmailSettingSaveOutcome>): Promise<SaveEventEmailResult> {
+/**
+ * Saves one of an event's emails: whether it goes out, a reminder's times and
+ * its message, together or not at all. Live at once for every email not sent
+ * yet. A blank message goes back to the standard email. Refused when someone
+ * else changed the email after `version` was loaded.
+ */
+export async function saveEventEmailAction(input: {
+  eventId: string;
+  email: MessageEmail;
+  enabled: boolean;
+  /** For the event reminder only. */
+  times?: EventReminderKind[];
+  message: EventDescription | null;
+  version: string;
+}): Promise<SaveEventEmailResult> {
+  await requireAdmin();
+  const { eventId, email, enabled, times = [] } = input;
+  const message = parseEmailMessage(input.message);
+  const expected = parseVersion(input.version);
+  if (
+    typeof eventId !== "string" ||
+    !isUuid(eventId) ||
+    !isMessageEmail(email) ||
+    typeof enabled !== "boolean" ||
+    !Array.isArray(times) ||
+    !times.every(isEventReminderKind) ||
+    message === undefined ||
+    expected === undefined
+  ) {
+    return { ok: false, error: SAVE_FAILED };
+  }
+  if (!enabled && isAlwaysOn(email)) return { ok: false, error: "This email is always on." };
+  if (email === "event_reminder" && enabled && times.length === 0) {
+    return { ok: false, error: "Choose at least one reminder time." };
+  }
+  if (isMessageTooLong(message)) {
+    return { ok: false, error: `Messages must be ${EMAIL_MESSAGE_LIMIT.toLocaleString("en-CA")} characters or fewer.` };
+  }
+
   try {
-    const outcome = await write();
+    const outcome = await saveEventEmail(supabaseAdmin, eventId, email, { enabled, times, message }, expected);
     if (outcome !== "saved") return { ok: false, error: REFUSALS[outcome] };
     // The list is a layout, with the open email's panel below it.
     revalidatePath(`/admin/events/${eventId}/emails`, "layout");
     return { ok: true };
   } catch (error) {
-    log.error("admin.event_email_save_failed", { eventId, setting, ...errorFields(error) });
+    log.error("admin.event_email_save_failed", { eventId, email, ...errorFields(error) });
     return { ok: false, error: SAVE_FAILED };
   }
-}
-
-/**
- * Saves the message in one of an event's emails, live at once for every email
- * not sent yet. A blank message goes back to the standard email. Refused when
- * someone else changed the message after `version` was loaded.
- */
-export async function saveEventEmailMessageAction(input: {
-  eventId: string;
-  email: MessageEmail;
-  message: EventDescription | null;
-  version: string;
-}): Promise<SaveEventEmailResult> {
-  await requireAdmin();
-  const { eventId, email } = input;
-  const message = parseEmailMessage(input.message);
-  const expected = parseVersion(input.version);
-  if (typeof eventId !== "string" || !isUuid(eventId) || !isMessageEmail(email) || message === undefined || expected === undefined) {
-    return { ok: false, error: SAVE_FAILED };
-  }
-  if (isMessageTooLong(message)) {
-    return { ok: false, error: `Messages must be ${EMAIL_MESSAGE_LIMIT.toLocaleString("en-CA")} characters or fewer.` };
-  }
-  return save(eventId, email, () => saveEventEmailMessage(supabaseAdmin, eventId, email, message, expected));
-}
-
-/** Saves when an event's reminders go out, unless someone else changed it first. */
-export async function saveEventReminderScheduleAction(input: {
-  eventId: string;
-  schedule: ReminderSchedule;
-  expected: ReminderSchedule;
-}): Promise<SaveEventEmailResult> {
-  await requireAdmin();
-  const { eventId, schedule, expected } = input;
-  if (typeof eventId !== "string" || !isUuid(eventId) || !isReminderSchedule(schedule) || !isReminderSchedule(expected)) {
-    return { ok: false, error: SAVE_FAILED };
-  }
-  return save(eventId, "event_reminder", () => saveEventReminderSchedule(supabaseAdmin, eventId, schedule, expected));
-}
-
-/**
- * Turns "Application received" on or off, unless someone else changed it first.
- * Off also stops the ones waiting for a retry.
- */
-export async function saveApplicationReceivedAction(input: {
-  eventId: string;
-  enabled: boolean;
-  expected: boolean;
-}): Promise<SaveEventEmailResult> {
-  await requireAdmin();
-  const { eventId, enabled, expected } = input;
-  if (typeof eventId !== "string" || !isUuid(eventId) || typeof enabled !== "boolean" || typeof expected !== "boolean") {
-    return { ok: false, error: SAVE_FAILED };
-  }
-  return save(eventId, "received", () => saveApplicationReceivedEnabled(supabaseAdmin, eventId, enabled, expected));
 }
 
 export type TestEventEmailResult = { ok: true; sentTo: string } | { ok: false; error: string };
@@ -126,20 +104,20 @@ export async function sendTestEventEmailAction(input: {
   eventId: string;
   email: MessageEmail;
   message: EventDescription | null;
-  /** The reminder choice on screen, which may not be saved yet. Defaults to the stored one. */
-  reminderSchedule?: ReminderSchedule;
+  /** Which event reminder is on screen. */
+  reminder?: EventReminderKind;
 }): Promise<TestEventEmailResult> {
   const user = await requireAdmin();
   if (!user.email) return { ok: false, error: "Your account has no email address." };
 
-  const { eventId, email, reminderSchedule } = input;
+  const { eventId, email, reminder } = input;
   const message = parseEmailMessage(input.message);
   if (
     typeof eventId !== "string" ||
     !isUuid(eventId) ||
     !isMessageEmail(email) ||
     message === undefined ||
-    (reminderSchedule !== undefined && !isReminderSchedule(reminderSchedule))
+    (reminder !== undefined && !isEventReminderKind(reminder))
   ) {
     return { ok: false, error: SEND_FAILED };
   }
@@ -152,12 +130,8 @@ export async function sendTestEventEmailAction(input: {
     ]);
     const origin = getHeadersOrigin(await headers());
     if (!event || !origin) return { ok: false, error: SEND_FAILED };
-    const context = eventEmailContext(
-      reminderSchedule ? { ...event, reminder_schedule: reminderSchedule } : event,
-      settings,
-      new Date()
-    );
-    const { subject, html } = renderEmailCopy(eventEmailCopy(email, context, user, hasMessage(message)), {
+    const context = eventEmailContext(event, settings, new Date());
+    const { subject, html } = renderEmailCopy(eventEmailCopy(email, context, user, hasMessage(message), reminder), {
       message,
       buttonUrl: (email === "received" ? portalApplicationUrl : portalEventUrl)(origin, context.slug),
     });

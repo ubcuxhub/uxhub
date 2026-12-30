@@ -474,7 +474,7 @@ on a draft send on the job's next run.
   the five attempts, unless a rate limit, a quota or a missing key stopped it.
 - Retries go last, under the daily cap, with the same words: the release date is
   named while it is still ahead.
-- They stop two days after submission, or once the applicant can see a decision
+- They stop when the event switches the email off, two days after submission, or once the applicant can see a decision
   (`application_emails.reads_as_submitted`). A decision that isn't released yet
   changes nothing about the email or when it goes, so neither gives it away.
 - If a function dies after Resend accepts an email, or can't record the send,
@@ -533,16 +533,16 @@ Ticket holders get a reminder before an event starts, as its admins choose in
 the event's [Emails tab](#event-emails-tab). The migration
 `*_event_reminder_emails.sql` adds:
 
-- `events.reminder_schedule`: `off`, `1d` (a day before), `2h` (two hours
-  before) or `both`. Events that existed when it shipped were `off`; a new
-  event starts at the column's default, `1d`. The Emails tab writes it, and the
-  builder never does;
+- `events.reminder_schedule`: `off`, `1d`, `2h` or `both`. Events that existed
+  when it shipped were `off`; a new event starts at the column's default, `1d`.
+  It is now only the starting choice and a copy for older code: read
+  `event_reminder_choice(p_event_id)` instead ([below](#event-emails-tab));
 - the private `event_reminders` schema, whose `sends` table records one row
-  per ticket and kind (`1d` or `2h`), unique on `(ticket_id, kind)`, so nobody
+  per ticket and kind (`1w`, `3d`, `1d` or `2h`), unique on `(ticket_id, kind)`, so nobody
   gets the same reminder twice. Voiding or fully refunding a ticket deletes
   it, and its rows with it. No application role, the service role included,
   can reach it directly;
-- `claim_event_reminders(p_limit, p_event_ids, p_daily_cap)`,
+- `claim_event_reminders(p_limit, p_event_ids, p_daily_cap, p_kinds)`,
   `complete_event_reminder(p_send_id, p_sent, p_error_code)` and
   `release_event_reminders(p_send_ids, p_reason)`, service role only, with the
   same retries as the application emails: five attempts, releases don't
@@ -555,17 +555,25 @@ the event's [Emails tab](#event-emails-tab). The migration
   the message differs, so neither job's signature opens the other's route.
 
 A reminder is due (`event_reminders.due_work`) for each ticket of an active,
-uncanceled event whose setting includes its kind, held by an account that
+uncanceled event that wants its kind (`event_reminders.wanted`), held by an account that
 isn't deleted, whose ticket existed at the send time (someone who registers
 after it doesn't get that reminder), and whose purchase isn't refunded in
-full. The send time is 24 or 2 hours before `starts_at`, which is the first
-day of a multi-day event. A reminder stays due until it would be stale: 12
-hours after its send time for the day-before one (which says "today" instead
-of "tomorrow" once it goes out past midnight in Vancouver), the start for the
-two-hour one. After that it is dropped, so the daily cap or an outage can cost
-a reminder but never sends a stale one. Turning the setting off
-stops reminders not yet sent; sent ones stay sent, and turning it on again
-doesn't repeat them.
+full. The send time counts back from `starts_at`, which is the first day of a
+multi-day event. `event_reminders.kinds()` holds each time's lead and how long
+it stays due:
+
+| Kind | Send time | Dropped |
+| --- | --- | --- |
+| `1w` | 168 hours before | 120 hours before |
+| `3d` | 72 hours before | 36 hours before |
+| `1d` | 24 hours before | 12 hours before |
+| `2h` | 2 hours before | at the start |
+
+So the daily cap or an outage can cost a reminder but never sends a stale one,
+and the cap can hold the first two a whole day. Their copy names the date, and
+the day-before one says "today" once it goes out past midnight in Vancouver.
+The event that starts soonest is claimed first. Turning reminders off stops
+those not yet sent; sent ones are never repeated.
 
 `/api/internal/event-reminders` checks the signature with
 `APPLICATION_EMAILS_SECRET` within five minutes of server time, returns
@@ -635,7 +643,7 @@ lock the jobs claim under, so don't use it just to look.
 ### Event emails tab
 
 `/admin/events/<id>/emails` (`docs/event-emails.md`) shows what happened to each
-of an event's emails and holds the decision messages and the reminder choice.
+of an event's emails and holds their messages, switches and reminder times.
 `*_event_emails_tab.sql` adds four functions, all service role only, which the
 page and its actions call after `requireAdmin()`:
 
@@ -645,15 +653,15 @@ page and its actions call after `requireAdmin()`:
     plus emails being sent now and, for receipts and refunds, those between
     tries. A new rule for what is due belongs in those functions.
   - `failed` was recorded or tried, never sent, and won't be tried again: five
-    attempts, or too late. A decision that changed before its email went out, a
-    reminder switched off and a deleted account aren't failures.
+    attempts, or too late. A decision that changed before its email went out, an
+    email switched off and a deleted account aren't failures.
   - Records from before an email was tracked count as nothing: decisions the
     backfill marked sent (`BACKFILL`), and unsent receipts nobody tried from
     before receipt retries (December 28, 2026).
   - A reminder the cap held until it was stale leaves no record, so it shows
     nowhere. Its ticket holders are the ones missing from `sent`.
 - `bulk_emails_used_today()` is the daily cap's count, without its lock.
-- `save_event_decision_message(p_event_id, p_kind, p_message, p_expected)` and
+- For older code now: `save_event_decision_message(p_event_id, p_kind, p_message, p_expected)` and
   `save_event_reminder_schedule(p_event_id, p_schedule, p_expected)` return
   false, and change nothing, when the stored value is no longer `p_expected`.
   They refuse a canceled or ended event (`EVENT_HISTORY_LOCKED`). Saving a
@@ -665,18 +673,40 @@ changed something: `messages` (jsonb keyed by `received`, `offer_reminder`,
 `registration_confirmed` or `event_reminder`; decisions keep theirs in
 `event_application_settings`) and `application_received_enabled`. No row means
 no messages and on. The service role can read it, and only
-`save_event_email_message` and `save_event_application_received` write it, with
-the same checks as above. No browser role can reach it.
+the save functions write it, with the same checks as above. No browser role can reach it.
 
 - Every send reads the message as it goes out: the two application claims and
   `claim_event_reminders` return it, and `renderPurchaseConfirmationEmail`
   reads it for an event ticket's receipt, first try or retry. A message that
   doesn't parse counts as none.
-- While "Application received" is off, `claim_received_application_email`
-  records nothing and `due_work` skips the ones waiting for a retry. The job
-  only sends recorded emails, so switching it on again emails nobody who applied
-  in between. The ones already waiting resume, for two days from submission.
-  Until then the tab counts them as neither waiting nor failed.
+
+`*_event_email_switches.sql` adds the switches and the reminder times to the same
+row, and one function that saves an email whole:
+
+- `switched_off` lists the emails that are off: only `received`, `waitlisted`,
+  `rejected`, `offer_reminder` and `event_reminder` can be, by a check
+  constraint. `reminder_times` is null until the tab saves it, and
+  `events.reminder_schedule` decides until then. `reminders_since` says when each
+  time was ticked or switched on; no entry means from the start.
+- `save_event_email(p_event_id, p_email, p_enabled, p_times, p_message,
+  p_expected)` saves the switch, times and message in one transaction, or returns
+  false and changes nothing when what is stored is no longer `p_expected`. It
+  refuses to switch off an always-on email (`EMAIL_ALWAYS_ON`), reminders with no
+  time (`REMINDER_TIME_REQUIRED`) and a canceled or ended event.
+- Switching an application email on marks everything already due as skipped
+  (`application_emails.deliveries.skipped_at`), so it is never sent. A reminder
+  whose send time isn't after its `since` isn't sent either.
+- `application_emails.due_work` and `event_reminders.due_work` apply all this, so
+  the claims and `event_email_status` agree. The routes also ask
+  `claimed_email_still_on(p_claim_id)` right before each send, and release the
+  claim as `SWITCHED_OFF` when it says no.
+- **Older code, and a rollback:** `save_event_decision_message`,
+  `save_event_reminder_schedule`, `save_event_email_message`,
+  `save_event_application_received` and the `application_received_enabled` column
+  (now generated) still work. `events.reminder_schedule` holds the `1d` and `2h`
+  part of the choice, and writing it replaces the choice. `claim_event_reminders`
+  returns only `1d` and `2h` unless `p_kinds` asks for more, so older code sends
+  no `1w` or `3d` reminders and leaves them unsent.
 
 The builder used to save both settings. `saveAdminEventAction` drops them from
 pages left open since (`withoutEmailSettings`), and `parseWorkingDocument` drops

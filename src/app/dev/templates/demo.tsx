@@ -90,6 +90,7 @@ const TEMPLATES = [
   { id: "emails", title: "Event emails, mid-release", spec: "event-emails.md" },
   { id: "emails-failed", title: "Event emails, one failure", spec: "event-emails.md" },
   { id: "emails-draft", title: "Event emails, draft event with a switch off", spec: "event-emails.md" },
+  { id: "emails-reminders", title: "Event emails, several reminders over the cap", spec: "event-emails.md" },
   { id: "emails-canceled", title: "Event emails, canceled event", spec: "event-emails.md" },
   { id: "emails-no-applications", title: "Event emails, no applications", spec: "event-emails.md" },
   { id: "emails-unlimited", title: "Event emails, no daily cap", spec: "event-emails.md" },

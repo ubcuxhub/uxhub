@@ -1,8 +1,8 @@
 # Event emails tab
 
-Status: steps 1 and 2 are built (2026-12-28): the tab, its status and usage,
-messages for every email except refunds, and switches for "Application received"
-and reminders. Step 3 is only worth building if execs need it
+Status: steps 1 and 2 are built (2026-12-29): the tab, its status and usage,
+messages for every email except refunds, switches for five of them, and the
+reminder's times. Step 3 is only worth building if execs need it
 ([Build order](#build-order)). How the database side works:
 `supabase/README.md`, "Event emails tab".
 
@@ -50,7 +50,7 @@ Waitlisted                When decisions are released         Standard   20 sent
 Not accepted              When decisions are released         Standard   10 sent, 37 waiting
 Confirm your spot         24 hours before the offer expires   Standard   None yet
 Registration confirmed    When someone registers              Standard   45 sent, 1 failed
-Event reminder            1 day before the event              Custom     Scheduled for Jan 14
+Event reminder            1 week, 1 day before the event      Custom     Scheduled for Jan 8
 Refund issued             When a refund goes through          Standard   2 sent
 ```
 
@@ -67,20 +67,45 @@ shows the count alone.
 
 | Email | On/off | Custom message |
 | --- | --- | --- |
-| Application received | Switch, on by default | Yes |
-| Accepted, waitlisted, not accepted | Always on | Yes |
-| Confirm your spot | Always on | Yes |
-| Registration confirmed | Always on | Yes |
-| Event reminder | Off, 1 day, 2 hours or both | Yes, one for both |
-| Refund issued | Always on | No |
+| Application received | Switch | Yes |
+| Accepted | Always on: offers expire | Yes |
+| Waitlisted, not accepted | Switch | Yes |
+| Confirm your spot | Switch | Yes |
+| Registration confirmed | Always on: it's the receipt | Yes |
+| Event reminder | Switch, and any of 1 week, 3 days, 1 day and 2 hours before | Yes, one for all |
+| Refund issued | Always on: it's the record of the refund | No |
 
-People act on the always-on emails or keep them as records, so execs can't turn
-them off. "Application received" can be off because the portal already shows the
-application as submitted.
+Every panel has the same switch; an always-on email's is muted, with the reason
+beside it. Everything starts on, with a reminder one day before.
 
-While it is off, nobody who applies gets it, then or later. An email still
-waiting for a retry when it was switched off resumes if it is switched on again
-within two days of the application.
+- **Off stops everything unsent**, retries included. An email already claimed by
+  a job is checked once more right before it goes.
+- **On again sends only what becomes due from then on**, never what was missed:
+  someone rejected and released while "Not accepted" was off never gets that
+  email. Off and on again before the release changes nothing.
+- Someone who moves on still gets the next email. Waitlisted while that was off,
+  then accepted, they get the accepted one.
+
+### Reminder times
+
+| Time | Stops being sent | Says |
+| --- | --- | --- |
+| 1 week before | 5 days before the start | "Coming up on Friday, January 15" |
+| 3 days before | 36 hours before | "See you on Friday, January 15" |
+| 1 day before | 12 hours before | "See you tomorrow", or "today" past midnight |
+| 2 hours before | At the start | "Starting soon" |
+
+The daily cap can hold a reminder until the next day, so the first two have
+room for that and name the date instead of counting days.
+
+- While reminders are on, at least one time is ticked. Off hides the times and
+  remembers them.
+- A time that had passed when it was ticked, or when reminders were turned on,
+  isn't sent. The panel marks it "Already passed".
+- Someone who registers after a time gets only the later ones. Nobody gets the
+  same time twice, even if it is unticked and ticked again.
+- When the cap is tight, the event that starts sooner goes first. The panel
+  warns when an event has more attendees than the cap.
 
 ### Status
 
@@ -89,7 +114,7 @@ within two days of the application.
 | Sent | Resend accepted the email. This doesn't prove it reached the inbox. |
 | Waiting | Due or being sent, or held by the cap, a retry or the next run |
 | Failed | Every attempt failed, or it became too late to send. The app won't try again. |
-| Off | "Application received" or the reminder is switched off. Any counts follow: "Off, 107 sent". |
+| Off | The email is switched off. Any counts follow: "Off, 107 sent". |
 | Scheduled for … | Has a known send time that hasn't come |
 | None yet | Nothing sent, due or scheduled ("None sent" once the event is over) |
 
@@ -105,19 +130,19 @@ drawer that user and event records use (`RecordFrame`, with no expand button):
 a preview with a message box in it, **Send test to me** and **Save**. The
 preview's words come from the templates that send the email. The message goes
 after the intro, or after the details in a registration or reminder email.
-"Application received" has its switch above the preview, and the reminder its
-menu. "Refund issued" is a preview only.
+The switch is above the preview, and so are the reminder's times. "Refund
+issued" is a preview only.
 
-- One **Save** covers the panel, but the switch or menu and the message are
-  separate database calls. If one fails, the panel says which part wasn't saved,
-  keeps what was typed, and the next Save sends only that part.
+- One **Save** covers the switch, the times and the message, in one database
+  call: all of it is saved or none. If it fails, or someone else changed the
+  email first, everything typed stays.
 - Closing the panel, opening another email or following a link asks first when
   there are unsaved changes. Browser Back can't be held back.
 - Only the message is editable: bold, italic, links and lists, up to 1,000
   characters. The app writes everything else, so a deadline, amount or link
   can't be deleted or mistyped.
 - A blank message sends the standard email, and so does one that can't be read.
-- Both event reminders carry the same message.
+- All of an event's reminders carry the same message.
 - Saving is live at once and reaches every email not sent yet. It never resends
   one.
 - A test sends what is on screen, saved or not. Tests use the same Resend quota,
@@ -173,14 +198,19 @@ No new log. Each email already has a record:
   keyed by email, same format as decision messages) and
   `application_received_enabled`. Decision messages stay where they are, which
   avoids moving live data for no visible gain.
-- An event with no row behaves as it does today.
+- **The switches and reminder times** are in the same row
+  (`*_event_email_switches.sql`): `switched_off`, `reminder_times` and
+  `reminders_since`. An event that never saved its reminder there still uses
+  `events.reminder_schedule`, so every older choice carried over as it was.
+- An event with no row has every email on, and its reminder as chosen before.
 
 ### Risks
 
 | Risk | Handling |
 | --- | --- |
 | A builder tab left open, or an old unpublished draft, overwrites settings saved in the new tab | The builder stops sending both fields, and the server ignores them from older clients and saved drafts |
-| Two execs edit the same message | The save sends the value it loaded. If that changed, it asks the second exec to reload, and their text stays on screen |
+| Two execs edit the same email | The save sends what it loaded. If that changed, nothing is saved, it asks the second exec to reload, and their changes stay on screen |
+| An email is switched off while a batch is going out | Each email is checked again right before it is sent |
 | Execs read "sent" as "delivered" | The label's help text says what it means. Delivery tracking would need Resend webhooks. |
 | A message contradicts the locked text, such as another deadline | The preview shows both together |
 
@@ -192,8 +222,8 @@ Each step is its own PR and is useful alone.
    the records the tab reads.
 1. **The tab** (done): the list, status and today's usage, with the decision messages
    and reminder choice moved in from the builder.
-2. **More control** (done): messages for the other emails and the "Application
-   received" switch.
+2. **More control** (done): messages for the other emails, the switches and
+   the reminder times.
 3. **Per-person detail, only if execs need it:** who got each email, and a resend
    button for failed ones.
 
@@ -221,6 +251,9 @@ standard wording, or need to follow several events at once.
 | 2026-12-28 | Custom messages, not full text editing | Some text differs per applicant, and mistakes can't be recalled |
 | 2026-12-28 | No link from the builder to the tab | Not needed |
 | 2026-12-29 | A table with a side panel instead of rows with a dialog | It matches Manage Users and Manage Events |
+| 2026-12-29 | Five emails can be off; accepted, registration confirmed and refund issued can't | Offers expire, and the other two are records of a payment |
+| 2026-12-29 | Switching an email on never sends the backlog | Nobody should get a late email about something they already know |
+| 2026-12-29 | Reminders at 1 week, 3 days, 1 day and 2 hours, in any combination | Some events need more notice than a day |
 | 2026-12-28 | Template editing goes in a club-wide page, later | It changes every event, not one |
 
 ## Open questions

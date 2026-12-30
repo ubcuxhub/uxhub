@@ -19,7 +19,10 @@ begin
     'public.save_event_decision_message(uuid, text, jsonb, jsonb)',
     'public.save_event_reminder_schedule(uuid, text, text)',
     'public.save_event_email_message(uuid, text, jsonb, jsonb)',
-    'public.save_event_application_received(uuid, boolean, boolean)'
+    'public.save_event_application_received(uuid, boolean, boolean)',
+    'public.save_event_email(uuid, text, boolean, text[], jsonb, jsonb)',
+    'public.event_reminder_choice(uuid)',
+    'public.claimed_email_still_on(uuid)'
   ] loop
     foreach v_role in array array['anon', 'authenticated'] loop
       if has_function_privilege(v_role, v_function, 'execute') then
@@ -195,6 +198,56 @@ begin
   perform pg_temp.status_is('refund_issued', 0, 0, 1, 'a refund out of time');
   update public.purchase_refund_emails set email_sent_at = now() where purchase_id = v_id;
   perform pg_temp.status_is('refund_issued', 1, 0, 0, 'a sent refund');
+end $$;
+
+-- A switched-off email: its unsent ones stop, and switching it on again leaves
+-- them behind, whether or not they had a record. Always-on ones can't be off.
+do $$
+declare
+  v_event uuid := current_setting('rls.status_event_id')::uuid;
+  v_message jsonb := (select coalesce(decision_messages -> 'rejected', 'null') from public.event_application_settings
+    where event_id = current_setting('rls.status_event_id')::uuid);
+  v_on jsonb := jsonb_build_object('enabled', true, 'message', v_message);
+  v_email text;
+  v_claim uuid;
+begin
+  select delivery.id into v_claim from application_emails.deliveries delivery
+  join public.event_applications application on application.id = delivery.application_id
+  where application.event_id = v_event and delivery.kind = 'rejected' and delivery.sent_at is null
+    and delivery.claimed_at = now();
+  if not public.claimed_email_still_on(v_claim) then raise exception 'a claimed email reads as off'; end if;
+  update public.events set starts_at = now() + interval '20 hours' where id = v_event;
+
+  if not public.save_event_email(v_event, 'rejected', false, null, v_message, v_on) then
+    raise exception 'the switch was not saved';
+  end if;
+  if public.claimed_email_still_on(v_claim) then raise exception 'a claimed email still goes once off'; end if;
+  if exists (select 1 from application_emails.due_work(array[v_event]) where kind = 'rejected') then
+    raise exception 'an email is due while off';
+  end if;
+  perform public.save_event_email(v_event, 'rejected', true, null, v_message, v_on || '{"enabled": false}');
+  if public.claimed_email_still_on(v_claim) then raise exception 'a claimed email goes after off and on'; end if;
+  if exists (select 1 from application_emails.due_work(array[v_event]) where kind = 'rejected') then
+    raise exception 'the backlog is due after switching on';
+  end if;
+  perform pg_temp.status_application('after', 'rejected');
+  if (select count(*) from application_emails.due_work(array[v_event]) where kind = 'rejected') <> 1 then
+    raise exception 'a new decision is not due after switching on';
+  end if;
+
+  foreach v_email in array array['accepted', 'registration_confirmed', 'refund_issued'] loop
+    begin
+      perform public.save_event_email(v_event, v_email, false, null, null, null);
+      raise exception '% was switched off', v_email using errcode = 'XX000';
+    exception when raise_exception then null;
+    end;
+    begin
+      insert into public.event_email_settings (event_id, switched_off) values (v_event, array[v_email])
+      on conflict (event_id) do update set switched_off = excluded.switched_off;
+      raise exception '% was stored as off', v_email;
+    exception when check_violation then null;
+    end;
+  end loop;
 end $$;
 
 -- A new event's reminder starts at a day before, whoever creates the row.

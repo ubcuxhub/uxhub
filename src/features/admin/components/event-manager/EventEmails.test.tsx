@@ -4,16 +4,16 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { RecordFrame } from "@/components/shared/RecordDrawer";
-import { isMessageEmail } from "@/lib/email-messages";
 import { plainDescription } from "@/lib/event-description";
 import type { EventEmail, EventEmailStatus } from "@/lib/supabase-helpers/event-emails";
+import type { EventReminderChoice } from "@/lib/supabase-helpers/event-reminders";
 import { eventEmailContext } from "../../lib/event-email-preview";
-import { eventEmailMessages, eventEmailRows } from "../../lib/event-emails";
+import { eventEmailRows, eventEmailSettings, eventEmailVersion } from "../../lib/event-emails";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
 let pathname = "";
-vi.mock("../../event-email-actions", () => ({ saveEventEmailMessageAction: vi.fn(), saveEventReminderScheduleAction: vi.fn(), saveApplicationReceivedAction: vi.fn(), sendTestEventEmailAction: vi.fn() }));
+vi.mock("../../event-email-actions", () => ({ saveEventEmailAction: vi.fn(), sendTestEventEmailAction: vi.fn() }));
 vi.mock("@/components/ui/toast", () => ({ toast }));
 vi.mock("@/components/shared/Hubbo", () => ({ Hubbo: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => pathname }));
@@ -32,7 +32,7 @@ const { EventEmailsProvider } = await import("./EventEmailsProvider");
 const { EventEmailPanel } = await import("./EventEmailPanel");
 
 const LIST = "/admin/events/event-1/emails";
-const client = { saveMessage: vi.fn(), saveReminder: vi.fn(), saveReceived: vi.fn(), sendTest: vi.fn() };
+const client = { save: vi.fn(), sendTest: vi.fn() };
 const zero = { sent: 0, waiting: 0, failed: 0 };
 const status: EventEmailStatus = {
   received: { sent: 107, waiting: 0, failed: 0 },
@@ -48,28 +48,31 @@ const event = {
   name: "UXathon 2027", slug: "uxathon-2027", configured_slug: null, location_type: "in_person" as const, location_building: "Life Building",
   location_room: "2201", location_address: null, location_address_url: null,
   status: "active" as const, canceled_at: null, starts_at: "2027-01-15T17:00:00Z", ends_at: "2027-01-15T20:00:00Z",
-  requires_application: true, reminder_schedule: "1d", regular_price: 0, member_price: 0, configured_price: 0,
+  requires_application: true, regular_price: 0, member_price: 0, configured_price: 0,
 };
 const stored = { accepted: plainDescription("Bring a laptop") };
 const now = new Date("2026-12-28T20:00:00Z");
 
 interface Options {
   event?: Partial<typeof event> & { canceled_at?: string | null };
-  received?: boolean;
-  messages?: ReturnType<typeof eventEmailMessages>;
+  off?: string[];
+  reminder?: Partial<EventReminderChoice>;
+  messages?: Record<string, unknown>;
+  capWarning?: string;
   locked?: boolean;
   notice?: string;
 }
 
 /** The tab's layout with the open email's route in it, as the URL says. */
-function Tab({ event: changes, received = true, messages = eventEmailMessages(stored, {}), locked = false, notice }: Options) {
+function Tab({ event: changes, off = [], reminder, messages = stored, capWarning, locked = false, notice }: Options) {
   const current = { ...event, ...changes };
-  const rows = eventEmailRows({ event: current, decisionsReleaseAt: null, applicationReceived: received, status, studentEvents: true, now });
+  const settings = eventEmailSettings(messages, { messages: {}, switched_off: off }, { enabled: true, times: ["1d"], since: {}, ...reminder });
+  const rows = eventEmailRows({ event: current, decisionsReleaseAt: null, settings, status, studentEvents: true, now });
   const row = rows.find(({ email }) => pathname === `${LIST}/${email}`);
   return (
     <EventEmailsProvider eventId="event-1" client={client}>
       <Link href="/admin/events">Events</Link>
-      <EventEmails listHref={LIST} rows={rows} messages={messages} notice={notice ?? null} usage="70 of 70" />
+      <EventEmails listHref={LIST} rows={rows} settings={settings} notice={notice ?? null} usage="70 of 70" />
       <RecordFrame listHref={LIST} morph={false}>
         {row ? (
           <EventEmailPanel
@@ -77,9 +80,9 @@ function Tab({ event: changes, received = true, messages = eventEmailMessages(st
             context={eventEmailContext(current, { confirmation_deadline: "2027-01-08T00:00:00Z", decisions_release_at: null }, now)}
             email={row.email}
             title={row.name}
-            message={isMessageEmail(row.email) ? messages[row.email] : null}
-            reminderSchedule={current.reminder_schedule as "1d"}
-            applicationReceived={received}
+            setting={settings[row.email]}
+            capWarning={capWarning ?? null}
+            now={now.getTime()}
             locked={locked}
           />
         ) : null}
@@ -112,18 +115,14 @@ function write(text: string) {
   root.firstElementChild!.textContent = text;
   fireEvent.input(root);
 }
-async function chooseReminder(name: string) {
-  fireEvent.keyDown(screen.getByRole("combobox", { name: "When to send" }), { key: "Enter" });
-  await act(async () => { fireEvent.keyDown(await screen.findByRole("option", { name }), { key: "Enter" }); });
-}
+const time = (name: string) => screen.getByRole("checkbox", { name: new RegExp(`^${name}`) }) as HTMLInputElement;
+const toggle = () => screen.getByRole("switch", { name: "Send this email" });
 
 beforeEach(() => {
   vi.clearAllMocks();
   Element.prototype.scrollIntoView = vi.fn();
   Element.prototype.hasPointerCapture = vi.fn(() => false);
-  client.saveMessage.mockResolvedValue({ ok: true });
-  client.saveReminder.mockResolvedValue({ ok: true });
-  client.saveReceived.mockResolvedValue({ ok: true });
+  client.save.mockResolvedValue({ ok: true });
   client.sendTest.mockResolvedValue({ ok: true, sentTo: "exec@example.test" });
 });
 afterEach(cleanup);
@@ -146,9 +145,9 @@ it("lists each email in the order people get them, with links and no controls", 
 });
 
 it("shows what is switched off, without hiding what went out", () => {
-  show(null, { received: false, event: { reminder_schedule: "off" } });
+  show(null, { off: ["received"], reminder: { enabled: false } });
   expect(cells("Application received")[3]).toBe("Off, 107 sent");
-  expect(cells("Event reminder").slice(1)).toEqual(["Before the event starts", "Standard", "Off"]);
+  expect(cells("Event reminder").slice(1)).toEqual(["Before the event", "Standard", "Off"]);
 });
 
 it("opens the email in the URL over the list and marks its row", () => {
@@ -171,7 +170,7 @@ it("shows everything and edits nothing once the event is over", () => {
   expect(screen.getByText("This event is over, so its emails can’t be changed.")).toBeTruthy();
   expect(screen.getByRole("switch", { name: "Send this email" }).hasAttribute("disabled")).toBe(true);
   view.navigate("event_reminder");
-  expect(screen.getByRole("combobox", { name: "When to send" }).hasAttribute("disabled")).toBe(true);
+  expect(time("1 day before").disabled).toBe(true);
   view.navigate("accepted");
   expect(within(screen.getByRole("dialog")).getByText("Bring a laptop")).toBeTruthy();
   expect(screen.queryByRole("textbox")).toBeNull();
@@ -193,19 +192,17 @@ it("saves a message with the version it opened, stays open, and saves again from
   expect(button("Save").disabled).toBe(true);
   write("Bring a charger");
   await save();
-  expect(client.saveMessage).toHaveBeenCalledExactlyOnceWith({
-    eventId: "event-1", email: "accepted", message: plainDescription("Bring a charger"), version: JSON.stringify(stored.accepted),
+  expect(client.save).toHaveBeenCalledExactlyOnceWith({
+    eventId: "event-1", email: "accepted", enabled: true, message: plainDescription("Bring a charger"), version: eventEmailVersion(true, stored.accepted),
   });
-  expect(client.saveReceived).not.toHaveBeenCalled();
-  expect(client.saveReminder).not.toHaveBeenCalled();
   expect(toast.success).toHaveBeenCalledWith("Changes saved");
   expect(screen.getByRole("dialog")).toBeTruthy();
   expect(button("Save").disabled).toBe(true);
 
   write(" ");
   await save();
-  expect(client.saveMessage).toHaveBeenLastCalledWith(expect.objectContaining({
-    message: null, version: JSON.stringify(plainDescription("Bring a charger")),
+  expect(client.save).toHaveBeenLastCalledWith(expect.objectContaining({
+    message: null, version: eventEmailVersion(true, plainDescription("Bring a charger")),
   }));
 });
 
@@ -221,57 +218,97 @@ it("swaps the rejection's closing words for a message", () => {
 });
 
 it("keeps the text when someone else changed the message first, even if the page refreshed behind it", async () => {
-  client.saveMessage.mockResolvedValue({ ok: false, error: "Someone else changed this" });
+  client.save.mockResolvedValue({ ok: false, error: "Someone else changed this" });
   const view = show("accepted");
   write("Mine");
-  view.refresh({ messages: eventEmailMessages({ accepted: plainDescription("Theirs") }, {}) });
+  view.refresh({ messages: { accepted: plainDescription("Theirs") } });
   await save();
-  expect(client.saveMessage).toHaveBeenCalledWith(expect.objectContaining({ version: JSON.stringify(stored.accepted) }));
+  expect(client.save).toHaveBeenCalledWith(expect.objectContaining({ version: eventEmailVersion(true, stored.accepted) }));
   expect(screen.getByRole("alert").textContent).toBe("Someone else changed this");
   expect(box().textContent).toBe("Mine");
 });
 
-it("saves the switch with Save, not as it changes", async () => {
-  show("received");
-  fireEvent.click(screen.getByRole("switch", { name: "Send this email" }));
-  expect(client.saveReceived).not.toHaveBeenCalled();
+it("saves the switch with Save, not as it changes, and says what off does", async () => {
+  show("waitlisted");
+  expect(screen.getByText("Turning it off also stops any still waiting to go out.")).toBeTruthy();
+  fireEvent.click(toggle());
+  expect(screen.getByText(/won’t send the ones missed/)).toBeTruthy();
+  expect(client.save).not.toHaveBeenCalled();
   await save();
-  expect(client.saveReceived).toHaveBeenCalledExactlyOnceWith({ eventId: "event-1", enabled: false, expected: true });
-  expect(client.saveMessage).not.toHaveBeenCalled();
+  expect(client.save).toHaveBeenCalledExactlyOnceWith({
+    eventId: "event-1", email: "waitlisted", enabled: false, message: null, version: eventEmailVersion(true, null),
+  });
   expect(button("Save").disabled).toBe(true);
 });
 
-it("says what wasn't saved when only the reminder time was, and retries just the message", async () => {
-  client.saveMessage.mockRejectedValueOnce(new Error("offline"));
-  show("event_reminder");
-  await chooseReminder("2 hours before");
-  write("Doors at 8:30");
-  await save();
-  expect(client.saveReminder).toHaveBeenCalledExactlyOnceWith({ eventId: "event-1", schedule: "2h", expected: "1d" });
-  expect(screen.getByRole("alert").textContent).toBe("The reminder time was saved, but the message wasn’t. Couldn’t save. Try again.");
-  expect(toast.success).not.toHaveBeenCalled();
-  expect(box().textContent).toBe("Doors at 8:30");
-
-  await save();
-  expect(client.saveReminder).toHaveBeenCalledTimes(1);
-  expect(client.saveMessage).toHaveBeenCalledTimes(2);
-  expect(screen.queryByRole("alert")).toBeNull();
-  expect(toast.success).toHaveBeenCalledExactlyOnceWith("Changes saved");
+it.each([
+  ["accepted", "Always on, because offers expire."],
+  ["registration_confirmed", "Always on, because it’s their receipt."],
+  ["refund_issued", "Always on, because it’s their record of the refund."],
+] as const)("mutes the switch of %s and says why", (email, reason) => {
+  show(email, { event: { regular_price: 15 } });
+  expect(toggle().getAttribute("aria-checked")).toBe("true");
+  expect(toggle().hasAttribute("disabled")).toBe(true);
+  expect(screen.getByText(reason).id).toBe(toggle().getAttribute("aria-describedby"));
 });
 
-it("still saves the message when the switch is refused, and says so", async () => {
-  client.saveReceived.mockResolvedValue({ ok: false, error: "Someone else changed this." });
-  show("received");
-  fireEvent.click(screen.getByRole("switch"));
-  write("Thanks");
+it("saves the reminder's switch, times and message in one call, and keeps them all when it fails", async () => {
+  client.save.mockRejectedValueOnce(new Error("offline"));
+  show("event_reminder");
+  fireEvent.click(time("2 hours before"));
+  fireEvent.click(time("1 week before"));
+  write("Doors at 8:30");
   await save();
-  expect(screen.getByRole("alert").textContent).toBe("The message was saved, but the on/off choice wasn’t. Someone else changed this.");
-  expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("false");
+  const saved = { eventId: "event-1", email: "event_reminder", enabled: true, times: ["1w", "1d", "2h"], message: plainDescription("Doors at 8:30"), version: eventEmailVersion(true, null, ["1d"]) };
+  expect(client.save).toHaveBeenCalledExactlyOnceWith(saved);
+  expect(screen.getByRole("alert").textContent).toBe("Couldn’t save. Try again.");
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(box().textContent).toBe("Doors at 8:30");
+  expect(time("1 week before").checked).toBe(true);
 
-  client.saveMessage.mockResolvedValue({ ok: false, error: "Someone else changed this." });
-  write("Thanks again");
   await save();
-  expect(screen.getByRole("alert").textContent).toBe("Nothing was saved. Someone else changed this.");
+  expect(client.save).toHaveBeenLastCalledWith(saved);
+  expect(screen.queryByRole("alert")).toBeNull();
+  // The next save starts from this one.
+  fireEvent.click(time("2 hours before"));
+  await save();
+  expect(client.save).toHaveBeenLastCalledWith(expect.objectContaining({
+    times: ["1w", "1d"], version: eventEmailVersion(true, plainDescription("Doors at 8:30"), ["1w", "1d", "2h"]),
+  }));
+});
+
+it("needs a reminder time while on, and hides them while off without forgetting", async () => {
+  show("event_reminder", { reminder: { enabled: false } });
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  fireEvent.click(toggle());
+  expect(time("1 day before").checked).toBe(true);
+  fireEvent.click(time("1 day before"));
+  expect(screen.getByText("Choose at least one.")).toBeTruthy();
+  expect(button("Save").disabled).toBe(true);
+  fireEvent.click(time("3 days before"));
+  fireEvent.click(toggle());
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  fireEvent.click(toggle());
+  expect(time("3 days before").checked).toBe(true);
+});
+
+it("marks only the times that passed before they were chosen", async () => {
+  const soon = { starts_at: "2026-12-31T19:00:00Z", ends_at: "2026-12-31T22:00:00Z" };
+  show("event_reminder", { event: soon, reminder: { times: ["1w", "3d"], since: { "3d": "2026-12-28T19:30:00Z" } } });
+  // On since before its send time, so it went out.
+  expect(time("1 week before").labels![0].textContent).toBe("1 week before");
+  expect(time("3 days before").labels![0].textContent).toBe("3 days beforeAlready passed");
+  expect(time("1 day before").labels![0].textContent).toBe("1 day before");
+  // Ticked again now, it is too late.
+  fireEvent.click(time("1 week before"));
+  expect(time("1 week before").labels![0].textContent).toBe("1 week beforeAlready passed");
+});
+
+it("warns about the daily cap only while reminders are on", () => {
+  show("event_reminder", { capWarning: "Too many people" });
+  expect(screen.getByText("Too many people")).toBeTruthy();
+  fireEvent.click(toggle());
+  expect(screen.queryByText("Too many people")).toBeNull();
 });
 
 it("asks before closing with unsaved changes, and not otherwise", async () => {
@@ -303,17 +340,18 @@ it("asks before opening another email or leaving the tab with unsaved changes", 
   fireEvent.click(screen.getByText("Events"));
   fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
   expect(router.push).toHaveBeenCalledWith("/admin/events");
-  expect(client.saveMessage).not.toHaveBeenCalled();
+  expect(client.save).not.toHaveBeenCalled();
 });
 
 it("sends a test of what is on screen, then waits before another across emails and closing", async () => {
   const view = show("event_reminder");
-  await chooseReminder("2 hours before");
+  fireEvent.click(time("1 day before"));
+  fireEvent.click(time("2 hours before"));
   write("Draft words");
   fireEvent.click(button("Send test to me"));
   await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Test email sent to exec@example.test"));
   expect(client.sendTest).toHaveBeenCalledWith({
-    eventId: "event-1", email: "event_reminder", message: plainDescription("Draft words"), reminderSchedule: "2h",
+    eventId: "event-1", email: "event_reminder", message: plainDescription("Draft words"), reminder: "2h",
   });
   expect(button("Test sent").disabled).toBe(true);
   view.navigate("waitlisted");
@@ -340,8 +378,9 @@ it("shows each email's own words, with the details above the message", async () 
   view.navigate("event_reminder");
   expect(screen.getByText("See you tomorrow at UXathon 2027", { selector: "span" })).toBeTruthy();
   // The preview follows the choice before it is saved.
-  await chooseReminder("1 day and 2 hours before");
-  expect(screen.getByText("Your message goes in both reminders.")).toBeTruthy();
+  fireEvent.click(time("1 week before"));
+  expect(screen.getByText("Coming up on Friday, January 15: UXathon 2027", { selector: "span" })).toBeTruthy();
+  expect(screen.getByText("This is the 1 week reminder. Your message goes in all of them.")).toBeTruthy();
   view.navigate("offer_reminder");
   expect(screen.getByText("Each email shows the applicant’s own deadline.")).toBeTruthy();
 });

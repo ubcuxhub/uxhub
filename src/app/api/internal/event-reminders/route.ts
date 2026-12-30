@@ -8,6 +8,7 @@ import {
   MAX_EVENT_REMINDER_ATTEMPTS,
   releaseEventReminders,
 } from "@/lib/supabase-helpers/event-reminders";
+import { isClaimedEmailStillOn } from "@/lib/supabase-helpers/event-emails";
 
 import { runEmailDeliveryCron } from "../email-delivery-cron";
 
@@ -37,6 +38,7 @@ export function POST(request: Request) {
       eventId: claim.eventId,
       kind: claim.kind,
     }),
+    stillOn: (id) => isClaimedEmailStillOn(supabaseAdmin, id),
     render: (claim, origin) =>
       renderEventReminderEmail({
         kind: claim.kind,

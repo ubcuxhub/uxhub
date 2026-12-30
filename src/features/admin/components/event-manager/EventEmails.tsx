@@ -3,8 +3,7 @@
 import { PageContainer } from "@/components/shared/PageContainer";
 import { Alert } from "@/components/ui/alert";
 import { Table, TableBody, TableCard, TableCell, TableHead, TableHeader, TableRow, TableRowLink } from "@/components/ui/table";
-import { isMessageEmail } from "@/lib/email-messages";
-import type { EventEmailMessages, EventEmailRow } from "../../lib/event-emails";
+import type { EventEmailRow, EventEmailSettings } from "../../lib/event-emails";
 import { useRecordRows } from "../../hooks/use-record-rows";
 
 export interface EventEmailsProps {
@@ -13,7 +12,7 @@ export interface EventEmailsProps {
   /** Stands in for the URL in demos; routes leave it unset. */
   currentPath?: string;
   rows: EventEmailRow[];
-  messages: EventEmailMessages;
+  settings: EventEmailSettings;
   /** Why emails aren't sending, if they aren't. */
   notice: string | null;
   /** Today's use of the daily cap, in a line. */
@@ -25,7 +24,7 @@ export interface EventEmailsProps {
  * out. A row opens the email (`EventEmailPanel`) in a drawer over the list,
  * where everything about it is edited.
  */
-export function EventEmails({ listHref, currentPath, rows, messages, notice, usage }: EventEmailsProps) {
+export function EventEmails({ listHref, currentPath, rows, settings, notice, usage }: EventEmailsProps) {
   const records = useRecordRows(listHref, currentPath);
   const failed = rows.some((row) => row.counts.failed > 0);
 
@@ -47,7 +46,7 @@ export function EventEmails({ listHref, currentPath, rows, messages, notice, usa
             {rows.map((row) => {
               const { email, name, when } = row;
               const href = `${listHref}/${email}`;
-              const custom = isMessageEmail(email) && messages[email].message !== null;
+              const custom = settings[email].message !== null;
               return (
                 <TableRow key={email} {...records.rowProps(href)}>
                   <TableCell className="whitespace-nowrap">

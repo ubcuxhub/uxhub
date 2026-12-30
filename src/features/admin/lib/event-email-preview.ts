@@ -5,6 +5,7 @@ import { eventReminderCopy } from "@/lib/email/reminder-templates";
 import { eventConfirmationCopy } from "@/lib/email/templates";
 import type { EventApplicationSettingsRow, EventRow } from "@/lib/supabase/models";
 import type { EventEmail } from "@/lib/supabase-helpers/event-emails";
+import { REMINDER_LEAD_HOURS, type EventReminderKind } from "@/lib/supabase-helpers/event-reminders";
 import { formatUserName, type UserName } from "@/lib/user-name";
 
 /** The parts of the event its emails mention, for the preview and test emails. */
@@ -21,7 +22,6 @@ export interface EventEmailContext {
     | "location_address_url"
     | "regular_price"
     | "member_price"
-    | "reminder_schedule"
   >;
   slug: string;
   /** The event's "Confirm by"; each real email names the applicant's own deadline. */
@@ -51,7 +51,6 @@ export function eventEmailContext(
       location_address_url: event.location_address_url,
       regular_price: event.regular_price,
       member_price: event.member_price,
-      reminder_schedule: event.reminder_schedule,
     },
     slug: event.configured_slug ?? event.slug,
     confirmationDeadline: deadline ? new Date(deadline).toISOString() : null,
@@ -62,18 +61,20 @@ export function eventEmailContext(
 /** A ticket's price in a made-up refund, for an event that has none any more. */
 const EXAMPLE_PRICE = 10;
 
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
 
 /**
  * An email's own words as `person` would get them, from the templates that send
  * it. What only a real send knows is made up: the order, and a deadline taken
- * from the event. An event with both reminders shows the first.
+ * from the event.
  */
 export function eventEmailCopy(
   email: EventEmail,
   { event, confirmationDeadline, decisionsReleaseAt }: EventEmailContext,
   person: UserName,
-  hasCustomMessage: boolean
+  hasCustomMessage: boolean,
+  /** Which event reminder. */
+  reminder: EventReminderKind = "1d"
 ): EmailCopy {
   switch (email) {
     case "registration_confirmed":
@@ -84,7 +85,7 @@ export function eventEmailCopy(
       });
     case "event_reminder":
       return eventReminderCopy({
-        kind: event.reminder_schedule === "2h" ? "2h" : "1d",
+        kind: reminder,
         firstName: person.first_name,
         eventName: event.name,
         startsAt: event.starts_at,
@@ -96,8 +97,8 @@ export function eventEmailCopy(
           room: event.location_room ?? undefined,
           address: event.location_address ?? undefined,
         },
-        // As it goes out on time: the day before.
-        ...(event.starts_at ? { now: new Date(Date.parse(event.starts_at) - DAY) } : {}),
+        // As it goes out on time.
+        ...(event.starts_at ? { now: new Date(Date.parse(event.starts_at) - REMINDER_LEAD_HOURS[reminder] * HOUR) } : {}),
       });
     case "refund_issued": {
       const cents = Math.round((Number(event.regular_price) || Number(event.member_price) || EXAMPLE_PRICE) * 100);

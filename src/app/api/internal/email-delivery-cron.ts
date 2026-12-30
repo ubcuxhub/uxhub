@@ -31,6 +31,11 @@ export interface EmailDeliveryCron<Claim extends { email: string; attempts: numb
   idOf: (claim: Claim) => string;
   /** Ids and codes to log for the claim, never an address or a name. */
   logFields: (claim: Claim) => Record<string, string>;
+  /**
+   * Whether the claimed email should still go, asked right before it is sent.
+   * If not, the claim is handed back. Leave out when it can't be switched off.
+   */
+  stillOn?: (id: string) => Promise<boolean>;
   render: (
     claim: Claim,
     origin: string,
@@ -84,11 +89,15 @@ export async function runEmailDeliveryCron<Claim extends { email: string; attemp
     const ids = cron.logFields(claim);
     if (index > 0) await wait(SEND_INTERVAL_MS);
 
-    let outcome: "sent" | "stop" | { code: string };
+    let outcome: "sent" | "stop" | "off" | { code: string };
     try {
-      const { subject, html } = await cron.render(claim, origin);
-      // false: no RESEND_API_KEY, so nothing can send this run.
-      outcome = (await sendEmail({ html, subject, to: claim.email })) ? "sent" : "stop";
+      if (cron.stillOn && !(await cron.stillOn(id))) {
+        outcome = "off";
+      } else {
+        const { subject, html } = await cron.render(claim, origin);
+        // false: no RESEND_API_KEY, so nothing can send this run.
+        outcome = (await sendEmail({ html, subject, to: claim.email })) ? "sent" : "stop";
+      }
       if (outcome === "stop") stopped = "NOT_CONFIGURED";
     } catch (error) {
       const code = error instanceof EmailSendError ? error.code : "SEND_FAILED";
@@ -104,7 +113,7 @@ export async function runEmailDeliveryCron<Claim extends { email: string; attemp
       const rest = claims.slice(index).map(cron.idOf);
       log.warn(`${cron.event}_paused`, { reason: stopped, released: rest.length });
       try {
-        released = await cron.release(rest, stopped ?? "STOPPED");
+        released += await cron.release(rest, stopped ?? "STOPPED");
       } catch (error) {
         // The claims go stale and the next run after 15 minutes retries them.
         log.error(`${cron.event}_release_failed`, errorFields(error));
@@ -118,6 +127,8 @@ export async function runEmailDeliveryCron<Claim extends { email: string; attemp
         sent += 1;
         log.info(`${cron.event}_sent`, ids);
         await cron.complete(id, { sent: true });
+      } else if (outcome === "off") {
+        released += await cron.release([id], "SWITCHED_OFF");
       } else {
         failed += 1;
         const attempts =

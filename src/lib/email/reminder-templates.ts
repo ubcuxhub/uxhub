@@ -1,4 +1,4 @@
-import { formatEventDateTimeLines, pacificDate } from "@/lib/date";
+import { formatEventDate, formatEventDateTimeLines, pacificDate } from "@/lib/date";
 import type { EventDescription } from "@/lib/event-description";
 import type { ParticipantLocation } from "@/lib/location";
 import type { EventReminderKind } from "@/lib/supabase-helpers/event-reminders";
@@ -7,7 +7,7 @@ import { emailDetails, renderEmailCopy, type EmailCopy } from "./email-copy";
 import { formatEventLocation } from "./templates";
 
 /**
- * The reminder ticket holders get a day or two hours before an event starts
+ * The reminders ticket holders get from a week to two hours before an event starts
  * (supabase/README.md, "Event reminder emails"): when and where, and one
  * button to the portal event page, which shows the ticket and its QR code.
  * Recipients hold a ticket, so the location is the full one, even when the
@@ -23,9 +23,9 @@ export interface EventReminderEmailInput {
   startsAt: string;
   endsAt: string | null;
   location: ParticipantLocation | null;
-  /** The event's own message, the same for both reminders. */
+  /** The event's own message, the same for every reminder. */
   message?: EventDescription | null;
-  /** When it is sent. The day-before reminder can go out up to 12 hours late. */
+  /** When it is sent, which can be late: a day-before reminder may go out on the day. */
   now?: Date;
 }
 
@@ -54,6 +54,32 @@ function greeting(firstName: string) {
   return name ? `Hi ${name}` : "Hi there";
 }
 
+/** The subject and opening line. The earlier ones name the date, so they stay true when sent late. */
+function reminderWords(kind: EventReminderKind, eventName: string, startsAt: string | null, now: Date) {
+  const date = formatEventDate(startsAt, { weekday: "long", year: undefined });
+  switch (kind) {
+    case "1w":
+      return {
+        title: date ? `Coming up on ${date}: ${eventName}` : `Coming up: ${eventName}`,
+        intro: `${eventName} is coming up${date ? ` on ${date}` : ""}`,
+      };
+    case "3d":
+      return {
+        title: date ? `See you on ${date} at ${eventName}` : `See you soon at ${eventName}`,
+        intro: `a quick reminder that ${eventName} is ${date ? `on ${date}` : "coming up"}`,
+      };
+    case "1d": {
+      // Held back past midnight, it is about today.
+      const day = startsAt && pacificDate(now.toISOString()) === pacificDate(startsAt) ? "today" : "tomorrow";
+      return { title: `See you ${day} at ${eventName}`, intro: `a quick reminder that ${eventName} is ${day}` };
+    }
+    case "2h": {
+      const late = startsAt !== null && Date.parse(startsAt) - now.getTime() < 90 * 60_000;
+      return { title: `${eventName} starts soon`, intro: `${eventName} starts ${late ? "soon" : "in about two hours"}` };
+    }
+  }
+}
+
 /**
  * What a reminder says, sent by `renderEventReminderEmail` and shown in the
  * event's Emails tab, where the event may have no start time yet.
@@ -69,17 +95,13 @@ export function eventReminderCopy({
 }: Omit<EventReminderEmailInput, "eventUrl" | "message" | "startsAt"> & { startsAt: string | null }): EmailCopy {
   const hi = greeting(firstName);
   const { where, address } = formatReminderWhere(location);
-  // Held back past midnight, the day-before reminder is about today.
-  const day = startsAt && pacificDate(now.toISOString()) === pacificDate(startsAt) ? "today" : "tomorrow";
-  const title = kind === "1d" ? `See you ${day} at ${eventName}` : `${eventName} starts soon`;
+  const { title, intro } = reminderWords(kind, eventName, startsAt, now);
 
   return {
     subject: title,
     heading: title,
     hubbo: "curious",
-    intro: kind === "1d"
-      ? `${hi}, a quick reminder that ${eventName} is ${day}. Here are the details.`
-      : `${hi}, ${eventName} starts in about two hours. Here are the details.`,
+    intro: `${hi}, ${intro}. Here are the details.`,
     details: emailDetails([
       { label: "When", value: formatReminderWhen(startsAt, endsAt) },
       { label: "Where", value: where },

@@ -7,18 +7,23 @@
 import { describe, expect, it } from "vitest";
 
 import { plainDescription } from "@/lib/event-description";
+import { changeEventEmail } from "@/test/event-emails";
 import { createIntegrationClient, withFixtures, type Fixtures } from "@/test/integration";
 
 import {
   claimEventReminders,
   completeEventReminder,
+  fetchEventReminderChoice,
   releaseEventReminders,
-  type ReminderSchedule,
+  type EventReminderKind,
 } from "./event-reminders";
-import { saveEventEmailMessage } from "./event-emails";
+import { fetchEventEmailStatus, isClaimedEmailStillOn } from "./event-emails";
 import { fetchEventById } from "./events";
 
 const db = createIntegrationClient();
+
+/** `events.reminder_schedule`, which older code still writes. */
+type ReminderSchedule = "off" | "1d" | "2h" | "both";
 
 const minute = 60 * 1000;
 const hour = 60 * minute;
@@ -73,12 +78,12 @@ describe("claim_event_reminders", () => {
       const first = plainDescription("Doors at 8:30");
       const second = plainDescription("Doors at 9:00");
       expect(await next()).toBeNull();
-      await saveEventEmailMessage(db, event.id, "event_reminder", first, null);
+      await changeEventEmail(db, event.id, "event_reminder", { message: first });
       expect(await next()).toEqual(first);
-      await saveEventEmailMessage(db, event.id, "event_reminder", second, first as never);
+      await changeEventEmail(db, event.id, "event_reminder", { message: second });
       expect(await next()).toEqual(second);
       // Malformed: the standard reminder still goes.
-      await saveEventEmailMessage(db, event.id, "event_reminder", "oops" as never, second as never);
+      await changeEventEmail(db, event.id, "event_reminder", { message: "oops" as never });
       expect(await next()).toBeNull();
     }));
 
@@ -123,8 +128,9 @@ describe("claim_event_reminders", () => {
       await setSchedule(event.id, "off");
       expect(await claim(event.id)).toEqual([]);
 
+      // On again after its send time: that one stays unsent.
       await setSchedule(event.id, "1d");
-      expect(await kinds(event.id)).toEqual(["1d"]);
+      expect(await kinds(event.id)).toEqual([]);
     }));
 
   it("sends the kinds the setting names, each in its window", () =>
@@ -291,5 +297,161 @@ describe("save_admin_event_builder and reminder_schedule", () => {
       const refused = await save(event.id, { reminder_schedule: "weekly" });
       expect(refused.error?.code).toBe("23514");
       expect((await fetchEventById(db, event.id))?.reminder_schedule).toBe("both");
+    }));
+});
+
+describe("the reminder choice", () => {
+  const change = (eventId: string, enabled: boolean, times?: EventReminderKind[]) =>
+    changeEventEmail(db, eventId, "event_reminder", { enabled, ...(times ? { times } : {}) });
+  const choice = async (eventId: string) => {
+    const { enabled, times } = await fetchEventReminderChoice(db, eventId);
+    return { enabled, times };
+  };
+  const schedule = async (eventId: string) => (await fetchEventById(db, eventId))?.reminder_schedule;
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  /** An event whose reminder at `lead` hours before comes due in a second, after `times` are chosen. */
+  async function aboutToRemind(fixtures: Fixtures, lead: number, times: EventReminderKind[]) {
+    const event = await reminderEvent(fixtures, lead * hour + 1500);
+    expect(await change(event.id, true, times)).toBe("saved");
+    return event;
+  }
+
+  it.each([
+    ["off", { enabled: false, times: ["1d"] }],
+    ["1d", { enabled: true, times: ["1d"] }],
+    ["2h", { enabled: true, times: ["2h"] }],
+    ["both", { enabled: true, times: ["1d", "2h"] }],
+  ] as const)("carries over %s, for a draft too", (old, expected) =>
+    withFixtures(async (fixtures) => {
+      const event = await reminderEvent(fixtures, 20 * hour, old);
+      const draft = await fixtures.createEvent({ slug: `carried-${old}-${fixtures.tag}`, status: "draft", reminder_schedule: old });
+      expect(await choice(event.id)).toEqual(expected);
+      expect(await choice(draft.id)).toEqual(expected);
+      // Chosen before this shipped, so a due reminder still goes.
+      await ticketFor(fixtures, event.id);
+      expect(await kinds(event.id)).toEqual(old === "1d" || old === "both" ? ["1d"] : []);
+    }));
+
+  // How late each may go is in supabase/tests/event-reminders.sql: that needs a
+  // choice made days ago.
+  it.each([["1w", 168], ["3d", 72], ["1d", 24], ["2h", 2]] as const)("sends the %s reminder once it is %i hours before", (kind, lead) =>
+    withFixtures(async (fixtures) => {
+      const all = ["1w", "3d", "1d", "2h"] as EventReminderKind[];
+      const event = await aboutToRemind(fixtures, lead, all);
+      const without = await aboutToRemind(fixtures, lead, all.filter((other) => other !== kind));
+      const { ticketId } = await ticketFor(fixtures, event.id);
+      await ticketFor(fixtures, without.id);
+      expect(await claim(event.id, without.id)).toEqual([]);
+      await wait(2500);
+      // Registered since: only the later ones.
+      await ticketFor(fixtures, event.id, 0);
+      expect((await claim(event.id, without.id)).map((row) => [row.ticketId, row.kind])).toEqual([[ticketId, kind]]);
+    }));
+
+  it("doesn't send a time that had passed when it was ticked, or when reminders came on", () =>
+    withFixtures(async (fixtures) => {
+      const event = await reminderEvent(fixtures, 71 * hour, "1d");
+      await ticketFor(fixtures, event.id, 20 * 24 * hour);
+      await change(event.id, true, ["3d", "1d"]);
+      expect(await kinds(event.id)).toEqual([]);
+
+      const off = await reminderEvent(fixtures, 20 * hour, "off");
+      await ticketFor(fixtures, off.id);
+      await change(off.id, true);
+      expect(await kinds(off.id)).toEqual([]);
+      expect((await fetchEventEmailStatus(db, off.id)).event_reminder).toEqual({ sent: 0, waiting: 0, failed: 0 });
+      // Moved a day later, its time is ahead again and it goes when that comes.
+      const { error } = await db.from("events").update({ starts_at: at(24 * hour + 1500), ends_at: at(27 * hour) }).eq("id", off.id);
+      if (error) throw error;
+      await wait(2500);
+      expect(await kinds(off.id)).toEqual(["1d"]);
+    }));
+
+  it("keeps an unchanged time going when others or the message change", () =>
+    withFixtures(async (fixtures) => {
+      const event = await reminderEvent(fixtures, 20 * hour, "1d");
+      await ticketFor(fixtures, event.id);
+      await change(event.id, true, ["1w", "1d", "2h"]);
+      await changeEventEmail(db, event.id, "event_reminder", { message: plainDescription("Doors at 8:30") });
+      expect(await kinds(event.id)).toEqual(["1d"]);
+    }));
+
+  it("never sends the same time twice, however often it is unticked and ticked", () =>
+    withFixtures(async (fixtures) => {
+      const event = await reminderEvent(fixtures, 20 * hour, "both");
+      await ticketFor(fixtures, event.id);
+      const [sent] = await claim(event.id);
+      await completeEventReminder(db, sent.sendId, { sent: true });
+      await change(event.id, true, ["2h"]);
+      await change(event.id, true, ["1d", "2h"]);
+      // Even when the event moves, so that the time comes round again.
+      const { error } = await db.from("events").update({ starts_at: at(24 * hour + 1000), ends_at: at(27 * hour) }).eq("id", event.id);
+      if (error) throw error;
+      await wait(2000);
+      expect(await claim(event.id)).toEqual([]);
+      expect((await fetchEventEmailStatus(db, event.id)).event_reminder).toEqual({ sent: 1, waiting: 0, failed: 0 });
+    }));
+
+  it("stops a claimed reminder whose time is unticked before it is sent", () =>
+    withFixtures(async (fixtures) => {
+      const event = await reminderEvent(fixtures, 20 * hour, "both");
+      await ticketFor(fixtures, event.id);
+      const [claimed] = await claim(event.id);
+      expect(await isClaimedEmailStillOn(db, claimed.sendId)).toBe(true);
+      await change(event.id, true, ["2h"]);
+      expect(await isClaimedEmailStillOn(db, claimed.sendId)).toBe(false);
+      await change(event.id, true, ["1d", "2h"]);
+      expect(await isClaimedEmailStillOn(db, claimed.sendId)).toBe(false);
+      await releaseEventReminders(db, [claimed.sendId], "SWITCHED_OFF");
+      expect(await claim(event.id)).toEqual([]);
+    }));
+
+  it("sends for the event that starts sooner first when the cap is tight", () =>
+    withFixtures(async (fixtures) => {
+      const week = await aboutToRemind(fixtures, 168, ["1w"]);
+      const day = await reminderEvent(fixtures, 20 * hour, "1d");
+      const soon = await reminderEvent(fixtures, hour, "2h");
+      // The later the event, the earlier its tickets.
+      await ticketFor(fixtures, week.id, 20 * 24 * hour);
+      await ticketFor(fixtures, day.id, 10 * 24 * hour);
+      await ticketFor(fixtures, soon.id, 5 * 24 * hour);
+      const eventIds = [week.id, day.id, soon.id];
+      await wait(2500);
+      expect((await claimEventReminders(db, 25, { dailyCap: 2, eventIds })).map((row) => row.kind).sort()).toEqual(["1d", "2h"]);
+      expect((await claimEventReminders(db, 25, { dailyCap: 3, eventIds })).map((row) => row.kind)).toEqual(["1w"]);
+    }));
+
+  it("remembers the times while off, and needs one while on", () =>
+    withFixtures(async (fixtures) => {
+      const event = await reminderEvent(fixtures, 10 * 24 * hour, "1d");
+      await change(event.id, true, ["2h", "1w"]);
+      expect(await choice(event.id)).toEqual({ enabled: true, times: ["1w", "2h"] });
+      await change(event.id, false, []);
+      expect(await choice(event.id)).toEqual({ enabled: false, times: ["1w", "2h"] });
+      await expect(change(event.id, true, [])).rejects.toMatchObject({ hint: "REMINDER_TIME_REQUIRED" });
+      await expect(change(event.id, true, ["5d" as never])).rejects.toBeTruthy();
+      await change(event.id, true);
+      expect(await choice(event.id)).toEqual({ enabled: true, times: ["1w", "2h"] });
+    }));
+
+  it("keeps older code working: it sees and writes its own two times, and claims no others", () =>
+    withFixtures(async (fixtures) => {
+      const event = await aboutToRemind(fixtures, 168, ["1w", "2h"]);
+      await ticketFor(fixtures, event.id, 20 * 24 * hour);
+      await wait(2500);
+      expect(await schedule(event.id)).toBe("2h");
+      const old = await db.rpc("claim_event_reminders", { p_limit: 50, p_event_ids: [event.id] });
+      expect(old).toMatchObject({ error: null, data: [] });
+      expect(await kinds(event.id)).toEqual(["1w"]);
+
+      const saveOld = (next: ReminderSchedule, expected: ReminderSchedule) =>
+        db.rpc("save_event_reminder_schedule", { p_event_id: event.id, p_schedule: next, p_expected: expected });
+      expect((await saveOld("both", "2h")).data).toBe(true);
+      expect(await choice(event.id)).toEqual({ enabled: true, times: ["1d", "2h"] });
+      expect((await saveOld("off", "both")).data).toBe(true);
+      expect(await choice(event.id)).toEqual({ enabled: false, times: ["1d", "2h"] });
+      // Only times it doesn't know: off, as far as it can send.
+      await change(event.id, true, ["1w"]);
+      expect(await schedule(event.id)).toBe("off");
     }));
 });

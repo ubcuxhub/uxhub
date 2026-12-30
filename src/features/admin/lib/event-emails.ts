@@ -1,44 +1,81 @@
 import type { SaveAdminEventInput } from "../event-builder-actions";
 import { formatEventDate, formatEventTime } from "@/lib/date";
-import { isDecisionKind, MESSAGE_EMAILS, parseEmailMessage, type MessageEmail } from "@/lib/email-messages";
+import { isDecisionKind, parseEmailMessage } from "@/lib/email-messages";
 import type { EventDescription } from "@/lib/event-description";
-import type { EventRow } from "@/lib/supabase/models";
-import type { EventEmail, EventEmailCounts, EventEmailStatus } from "@/lib/supabase-helpers/event-emails";
-import { isReminderSchedule, type ReminderSchedule } from "@/lib/supabase-helpers/event-reminders";
+import type { EventEmailSettingsRow, EventRow } from "@/lib/supabase/models";
+import { EVENT_EMAILS, type EventEmail, type EventEmailCounts, type EventEmailStatus } from "@/lib/supabase-helpers/event-emails";
+import { EVENT_REMINDER_KINDS, REMINDER_LEAD_HOURS, type EventReminderChoice, type EventReminderKind } from "@/lib/supabase-helpers/event-reminders";
 
 import { eventHasEnded } from "./event-facts";
 
 /** The event manager's Emails tab (docs/event-emails.md): what it lists and says. */
 
-/** A message as the tab loaded it. `version` is what a save compares. */
-export interface EventEmailMessage {
+/** One email's switch, message and, for the reminder, times. */
+export interface EventEmailSetting {
+  enabled: boolean;
   message: EventDescription | null;
+  /** The event reminder's times, whether or not it is on. */
+  reminder: Pick<EventReminderChoice, "times" | "since"> | null;
+  /** What a save compares with what is stored by then. */
   version: string;
 }
 
-export type EventEmailMessages = Record<MessageEmail, EventEmailMessage>;
+export type EventEmailSettings = Record<EventEmail, EventEmailSetting>;
 
-/**
- * Each email's stored message: decisions from the application settings, the
- * rest from the email settings. A malformed message reads as blank, which is
- * how the senders treat it.
- */
-export function eventEmailMessages(decisionMessages: unknown, messages: unknown): EventEmailMessages {
-  return Object.fromEntries(
-    MESSAGE_EMAILS.map((email) => {
-      const stored = isDecisionKind(email) ? decisionMessages : messages;
-      const value = (stored as Record<string, unknown> | null | undefined)?.[email] ?? null;
-      return [email, { message: parseEmailMessage(value) ?? null, version: JSON.stringify(value) }];
-    })
-  ) as EventEmailMessages;
+/** The stored value in the form `save_event_email` compares. */
+export function eventEmailVersion(enabled: boolean, message: unknown, times?: EventReminderKind[]): string {
+  return JSON.stringify({ enabled, message: message ?? null, ...(times ? { times } : {}) });
 }
 
-export const REMINDER_LABELS: Record<ReminderSchedule, string> = {
-  off: "Off",
-  "1d": "1 day before",
-  "2h": "2 hours before",
-  both: "1 day and 2 hours before",
+/**
+ * Each email's stored settings: decision messages from the application
+ * settings, the rest from the email settings. A malformed message reads as
+ * blank, which is how the senders treat it.
+ */
+export function eventEmailSettings(
+  decisionMessages: unknown,
+  settings: Pick<EventEmailSettingsRow, "messages" | "switched_off"> | null,
+  reminder: EventReminderChoice
+): EventEmailSettings {
+  return Object.fromEntries(
+    EVENT_EMAILS.map((email) => {
+      const messages = isDecisionKind(email) ? decisionMessages : settings?.messages;
+      const message = (messages as Record<string, unknown> | null | undefined)?.[email] ?? null;
+      const isReminder = email === "event_reminder";
+      const enabled = isReminder ? reminder.enabled : !settings?.switched_off.includes(email);
+      return [
+        email,
+        {
+          enabled,
+          message: parseEmailMessage(message) ?? null,
+          reminder: isReminder ? { times: reminder.times, since: reminder.since } : null,
+          version: eventEmailVersion(enabled, message, isReminder ? reminder.times : undefined),
+        },
+      ];
+    })
+  ) as EventEmailSettings;
+}
+
+export const REMINDER_LABELS: Record<EventReminderKind, string> = {
+  "1w": "1 week",
+  "3d": "3 days",
+  "1d": "1 day",
+  "2h": "2 hours",
 };
+
+const HOUR = 60 * 60 * 1000;
+
+/** When a reminder is due, or null while the event has no start time. */
+export function reminderSendTime(startsAt: string | null, kind: EventReminderKind): number | null {
+  const start = startsAt ? Date.parse(startsAt) : NaN;
+  return Number.isNaN(start) ? null : start - REMINDER_LEAD_HOURS[kind] * HOUR;
+}
+
+/** Said in the reminder's panel when not everyone can get one the same day, or null. */
+export function reminderCapWarning(attendees: number, cap: number | null): string | null {
+  if (cap === null || attendees <= cap) return null;
+  return `This event has ${attendees.toLocaleString("en-CA")} attendees, but only ${cap.toLocaleString("en-CA")} application and reminder emails can go out a day. Some reminders will be late or won’t go out.`;
+}
 
 export interface EventEmailRow {
   email: EventEmail;
@@ -59,25 +96,10 @@ type EmailEvent = Pick<
   | "starts_at"
   | "ends_at"
   | "requires_application"
-  | "reminder_schedule"
   | "regular_price"
   | "member_price"
   | "configured_price"
 >;
-
-const HOUR = 60 * 60 * 1000;
-
-/** The event's next reminder, or null when none is still to come. */
-function nextReminderAt(event: EmailEvent, now: number): number | null {
-  const start = event.starts_at ? Date.parse(event.starts_at) : NaN;
-  if (Number.isNaN(start)) return null;
-  const schedule = event.reminder_schedule;
-  const times = [
-    ...(schedule === "1d" || schedule === "both" ? [start - 24 * HOUR] : []),
-    ...(schedule === "2h" || schedule === "both" ? [start - 2 * HOUR] : []),
-  ];
-  return times.find((time) => time > now) ?? null;
-}
 
 /** Whether the event is over, so its emails can't be edited any more. */
 export function eventEmailsLocked(event: Pick<EmailEvent, "status" | "canceled_at" | "starts_at" | "ends_at">, now: Date) {
@@ -88,15 +110,14 @@ export function eventEmailsLocked(event: Pick<EmailEvent, "status" | "canceled_a
 export function eventEmailRows({
   event,
   decisionsReleaseAt,
-  applicationReceived,
+  settings,
   status,
   studentEvents,
   now,
 }: {
   event: EmailEvent;
   decisionsReleaseAt: string | null;
-  /** Whether "Application received" goes out. */
-  applicationReceived: boolean;
+  settings: EventEmailSettings;
   status: EventEmailStatus;
   studentEvents: boolean;
   now: Date;
@@ -108,11 +129,11 @@ export function eventEmailRows({
     sends && at !== null && at > now.getTime()
       ? `Scheduled for ${formatEventDate(new Date(at).toISOString(), { month: "short", year: undefined })}`
       : nothing;
-  const row = (email: EventEmail, name: string, when: string, { off = false, idle = nothing } = {}): EventEmailRow => ({
+  const row = (email: EventEmail, name: string, when: string, idle = nothing): EventEmailRow => ({
     email,
     name,
     when,
-    off,
+    off: !settings[email].enabled,
     counts: status[email],
     idle,
   });
@@ -122,16 +143,19 @@ export function eventEmailRows({
   const paid = [event.regular_price, event.member_price, event.configured_price].some((price) => Number(price) > 0);
   const refunds = Object.values(status.refund_issued).some((count) => count > 0);
 
-  const reminder = isReminderSchedule(event.reminder_schedule) ? event.reminder_schedule : "off";
-  const decision = { idle: scheduled(release) };
+  const { enabled: reminding, reminder } = settings.event_reminder;
+  const times = reminder?.times ?? [];
+  const nextReminder = EVENT_REMINDER_KINDS.filter((kind) => times.includes(kind))
+    .map((kind) => reminderSendTime(event.starts_at, kind))
+    .find((time) => time !== null && time > now.getTime());
 
   return [
     ...(event.requires_application
       ? [
-          row("received", "Application received", "When someone applies", { off: !applicationReceived }),
-          row("accepted", "Accepted", decided, decision),
-          row("waitlisted", "Waitlisted", decided, decision),
-          row("rejected", "Not accepted", decided, decision),
+          row("received", "Application received", "When someone applies"),
+          row("accepted", "Accepted", decided, scheduled(release)),
+          row("waitlisted", "Waitlisted", decided, scheduled(release)),
+          row("rejected", "Not accepted", decided, scheduled(release)),
           row("offer_reminder", "Confirm your spot", "24 hours before the offer expires"),
         ]
       : []),
@@ -139,8 +163,8 @@ export function eventEmailRows({
     row(
       "event_reminder",
       "Event reminder",
-      reminder === "off" ? "Before the event starts" : `${REMINDER_LABELS[reminder]} the event`,
-      { off: reminder === "off", idle: scheduled(nextReminderAt(event, now.getTime())) }
+      reminding ? `${times.map((kind) => REMINDER_LABELS[kind]).join(", ")} before the event` : "Before the event",
+      scheduled(nextReminder ?? null)
     ),
     ...(paid || refunds ? [row("refund_issued", "Refund issued", "When a refund goes through")] : []),
   ];

@@ -54,13 +54,13 @@ begin
     if has_table_privilege(v_role, 'event_reminders.sends', 'select, insert, update, delete') then
       raise exception '% can reach event reminder sends', v_role;
     end if;
-    if has_function_privilege(v_role, 'public.claim_event_reminders(integer, uuid[], integer)', 'execute')
+    if has_function_privilege(v_role, 'public.claim_event_reminders(integer, uuid[], integer, text[])', 'execute')
        or has_function_privilege(v_role, 'public.complete_event_reminder(uuid, boolean, text)', 'execute')
        or has_function_privilege(v_role, 'public.release_event_reminders(uuid[], text)', 'execute') then
       raise exception '% can claim or complete event reminders', v_role;
     end if;
   end loop;
-  if not has_function_privilege('service_role', 'public.claim_event_reminders(integer, uuid[], integer)', 'execute') then
+  if not has_function_privilege('service_role', 'public.claim_event_reminders(integer, uuid[], integer, text[])', 'execute') then
     raise exception 'the service role cannot claim event reminders';
   end if;
   if has_schema_privilege('service_role', 'event_reminders', 'usage') then
@@ -111,10 +111,51 @@ begin
     raise exception 'an unknown reminder schedule was stored';
   exception when check_violation then null;
   end;
+  -- Switched on after its send time: too late for this one.
   update public.events set reminder_schedule = '1d' where id = v_event;
+  if exists (select 1 from event_reminders.due_work(array[v_event])) then
+    raise exception 'a reminder that had passed is due after switching on';
+  end if;
+  -- As if it had been on all along.
+  update public.event_email_settings set reminders_since = '{}'::jsonb where event_id = v_event;
   if (select count(*) from event_reminders.due_work(array[v_event])) <> 1 then
     raise exception 'the day-before reminder is not due';
   end if;
+end $$;
+
+-- Each reminder time chosen long ago: due from its send time until it is stale.
+do $$
+declare
+  v_event uuid := current_setting('rls.reminder_event_id')::uuid;
+  v_case record;
+  v_due text[];
+begin
+  update public.event_tickets set created_at = now() - interval '30 days' where event_id = v_event;
+  perform public.save_event_email(v_event, 'event_reminder', true, array['2h', '1w', '1d', '3d'], null,
+    '{"enabled": true, "times": ["1d"], "message": null}');
+  update public.event_email_settings set reminders_since = '{}'::jsonb where event_id = v_event;
+  for v_case in
+    select * from (values
+      ('1w', interval '168 hours', interval '120 hours'), ('3d', interval '72 hours', interval '36 hours'),
+      ('1d', interval '24 hours', interval '12 hours'), ('2h', interval '2 hours', interval '0 hours')
+    ) windows (kind, opens, closes)
+  loop
+    update public.events set starts_at = now() + v_case.opens + interval '1 minute', ends_at = now() + interval '9 days' where id = v_event;
+    if exists (select 1 from event_reminders.due_work(array[v_event])) then raise exception '% is due early', v_case.kind; end if;
+    update public.events set starts_at = now() + v_case.opens where id = v_event;
+    select array_agg(kind) into v_due from event_reminders.due_work(array[v_event]);
+    if v_due is distinct from array[v_case.kind] then raise exception '% is not due on time: %', v_case.kind, v_due; end if;
+    update public.events set starts_at = now() + v_case.closes + interval '1 minute' where id = v_event;
+    select array_agg(kind) into v_due from event_reminders.due_work(array[v_event]);
+    if v_due is distinct from array[v_case.kind] then raise exception '% is not due late: %', v_case.kind, v_due; end if;
+    update public.events set starts_at = now() + v_case.closes where id = v_event;
+    if exists (select 1 from event_reminders.due_work(array[v_event])) then raise exception '% is due too late', v_case.kind; end if;
+  end loop;
+
+  -- Back to where the rest of this file expects it.
+  update public.events set starts_at = now() + interval '20 hours', ends_at = now() + interval '22 hours', reminder_schedule = '1d'
+  where id = v_event;
+  update public.event_email_settings set reminders_since = '{}'::jsonb where event_id = v_event;
 end $$;
 
 -- The job: nothing without both Vault secrets, then one signed POST to the
