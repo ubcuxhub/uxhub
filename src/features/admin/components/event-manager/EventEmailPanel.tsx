@@ -288,7 +288,7 @@ function EmailPreview({ email, context, reminder, severalReminders, message, mes
         {messageBox ?? (message ? <RichText rich={message} text={null} /> : null)}
         {copy.paragraphs.map(paragraph => <p key={paragraph} className="text-muted-foreground">{paragraph}</p>)}
         {/* A picture of the email's button, so it isn't one here. */}
-        {copy.button && <span className="inline-block rounded-md bg-foreground px-6 py-3 text-button text-background">{copy.button}</span>}
+        {copy.button && <span className="inline-block rounded-full bg-primary px-6 py-2.5 text-button text-primary-foreground">{copy.button}</span>}
         <p className="pt-2 text-small text-muted-foreground">UBC UX Hub</p>
       </div>
     </div>

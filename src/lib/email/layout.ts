@@ -24,14 +24,19 @@ export function escapeHtml(value: string) {
     .replace(/'/g, "&#39;");
 }
 
+/** The portal's `action-primary` blue and its text, which emails can't read from the stylesheet. */
+const BUTTON_FILL = "#325dc4";
+const BUTTON_TEXT = "#ffffff";
+
 /**
- * A primary action button. `url` is emitted raw so callers can pass a Go
- * template placeholder; never pass user-supplied input here.
+ * A primary action button, drawn like the portal's (`src/components/ui/button.tsx`).
+ * `url` is emitted raw so callers can pass a Go template placeholder; never
+ * pass user-supplied input here.
  */
 export function ctaButton({ label, url }: { label: string; url: string }) {
   return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
-    <tr><td style="border-radius:8px;background:#111827;">
-      <a href="${url}" style="display:inline-block;padding:12px 24px;font-size:15px;font-weight:500;color:#ffffff;text-decoration:none;">${escapeHtml(label)}</a>
+    <tr><td style="border-radius:9999px;background:${BUTTON_FILL};">
+      <a href="${url}" style="display:inline-block;padding:10px 24px;font-size:16px;line-height:24px;font-weight:500;color:${BUTTON_TEXT};text-decoration:none;">${escapeHtml(label)}</a>
     </td></tr>
   </table>`;
 }

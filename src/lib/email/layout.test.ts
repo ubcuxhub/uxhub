@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  ctaButton,
   EMAIL_ASSET_ORIGIN,
   HUBBO_EMOTIONS,
   type HubboEmotion,
@@ -72,5 +73,22 @@ describe("public/email Hubbo art", () => {
     expect(published.equals(source)).toBe(true);
     // The layout's width and height attributes are worked out from these.
     expect(pngSize(published)).toEqual(HUBBO_EMOTIONS[emotion]);
+  });
+});
+
+describe("ctaButton", () => {
+  const styles = (file: string) => readFileSync(join(process.cwd(), "src/styles/tokens", file), "utf8");
+  /** A token's light value: the first definition, followed to its raw colour. */
+  const lightColour = (name: string): string => {
+    const value = new RegExp(`^\\s*--${name}:\\s*([^;]+);`, "m").exec(styles("semantic.css") + styles("primitives.css"))?.[1] ?? "";
+    const alias = /^var\(--([\w-]+)\)$/.exec(value)?.[1];
+    return alias ? lightColour(alias) : value;
+  };
+
+  it("has the colours of the portal's primary button", () => {
+    const html = ctaButton({ label: "View your ticket", url: "https://example.com" });
+    expect(lightColour("action-primary")).toMatch(/^#[0-9a-f]{6}$/);
+    expect(html).toContain(`background:${lightColour("action-primary")};`);
+    expect(html).toContain(`color:${lightColour("text-inverse")};`);
   });
 });
