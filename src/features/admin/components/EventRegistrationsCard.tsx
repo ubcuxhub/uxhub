@@ -9,6 +9,7 @@ import type { EventApplicationStatusCounts } from "@/lib/supabase-helpers/event-
 import { cn } from "@/lib/utils";
 import type { ApplicationReviewState } from "../lib/application-review";
 import { ACCEPTED_REVIEW_STATES, reviewListHref } from "../lib/event-registrations";
+import { heldOffersLabel, type DecisionRelease } from "../lib/offer-wording";
 
 export interface EventRegistrationsCardProps {
   eventId: string;
@@ -17,12 +18,14 @@ export interface EventRegistrationsCardProps {
   /** Tickets issued. */
   tickets: number;
   /**
-   * Offers out: accepted applications whose offer hasn't lapsed and that have
+   * Held offers: accepted applications whose offer hasn't lapsed and that have
    * no ticket yet (`fetchEventSeatCounts`). Each holds a seat.
    */
   heldOffers: number;
+  /** Until decisions are released, held offers aren't called "Offers out". */
+  release: DecisionRelease;
   /**
-   * Seats nobody holds, tickets and offers out taken off
+   * Seats nobody holds, tickets and held offers taken off
    * (`fetchEventSeatCounts`); null without a capacity.
    */
   seatsLeft: number | null;
@@ -44,7 +47,7 @@ const percentOf = (part: number, whole: number) =>
   whole > 0 ? Math.min(100, Math.max(0, Math.round((part / whole) * 100))) : 0;
 
 /**
- * Seats taken against capacity: tickets solid, offers out a lighter band
+ * Seats taken against capacity: tickets solid, held offers a lighter band
  * straight after them, so the filled length is what "spots left" is left of.
  * Each segment that counts anything shows at least a dot, so a single offer
  * on a big event is still visible. The held band tucks its rounded start
@@ -154,7 +157,7 @@ function ApplicationsSection({
 }
 
 /**
- * An event's registration numbers: tickets and offers out against capacity,
+ * An event's registration numbers: tickets and held offers against capacity,
  * who's going, holding an offer and checked in, and, for an event that takes
  * applications, where they stand. The event manager's Overview and the event
  * drawer both show it.
@@ -164,6 +167,7 @@ export function EventRegistrationsCard({
   capacity,
   tickets,
   heldOffers,
+  release,
   seatsLeft,
   checkedIn,
   applications,
@@ -173,7 +177,7 @@ export function EventRegistrationsCard({
   const capped = capacity != null;
   const left = capped ? Math.max(0, seatsLeft ?? capacity - tickets - heldOffers) : null;
   // Offers come from applications: the row shows on every event that takes
-  // them (0 included), and on any other that still has one out.
+  // them (0 included), and on any other that still holds one.
   const showOffers = applications != null || heldOffers > 0;
 
   return (
@@ -202,7 +206,7 @@ export function EventRegistrationsCard({
             <span className="tabular-nums">{tickets}</span>
           </DetailRow>
           {showOffers ? (
-            <DetailRow label="Offers out" className={ROW}>
+            <DetailRow label={heldOffersLabel(release)} className={ROW}>
               <span className="tabular-nums">{heldOffers}</span>
             </DetailRow>
           ) : null}

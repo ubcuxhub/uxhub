@@ -24,6 +24,7 @@ function renderCard(props: Partial<EventRegistrationsCardProps> = {}) {
       capacity={20}
       tickets={3}
       heldOffers={0}
+      release={{ released: true, releaseAt: null }}
       seatsLeft={17}
       checkedIn={1}
       {...props}
@@ -120,6 +121,18 @@ describe("EventRegistrationsCard", () => {
   it("shows offers out, 0 included, on an event that takes applications", () => {
     renderCard({ applications: APPLICATIONS });
     expect(value("Offers out")).toBe("0");
+  });
+
+  it.each([
+    ["with a date", { released: false, releaseAt: "2026-12-31T15:00:00Z" }],
+    ["without a date", { released: false, releaseAt: null }],
+  ])("says held offers are not released until decisions are, %s", (_, release) => {
+    const { container } = renderCard({ applications: APPLICATIONS, heldOffers: 2, seatsLeft: 15, release });
+    expect(value("Offers not released")).toBe("2");
+    expect(screen.queryByText("Offers out")).toBeNull();
+    // Only the wording changes: the seats are still held.
+    expect(segment(container, "held")).toBeTruthy();
+    expect(within(card()).getByText("15 spots left")).toBeTruthy();
   });
 
   it("leaves offers out off an event without applications, unless one is still out", () => {

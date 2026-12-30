@@ -133,6 +133,7 @@ function EventRegistrations() {
         capacity={120}
         tickets={96}
         heldOffers={10}
+        release={{ released: true, releaseAt: null }}
         seatsLeft={14}
         checkedIn={41}
         applications={{ submitted: 12, accepted: 106, waitlisted: 18, rejected: 31, total: 167 }}
@@ -143,6 +144,8 @@ function EventRegistrations() {
         capacity={100}
         tickets={0}
         heldOffers={1}
+        // Decided, but applicants haven't been told.
+        release={{ released: false, releaseAt: "2026-12-31T15:00:00Z" }}
         seatsLeft={99}
         checkedIn={0}
         applications={{ submitted: 5, accepted: 1, waitlisted: 0, rejected: 0, total: 6 }}

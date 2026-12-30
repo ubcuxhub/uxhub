@@ -19,6 +19,7 @@ import type { EventApplicationStatusCounts } from "@/lib/supabase-helpers/event-
 import type { EventSeatCount } from "@/lib/supabase-helpers/event-tickets";
 import { describeEventPrice, eventHasEnded } from "../../lib/event-facts";
 import type { NeedsActionItem } from "../../lib/event-needs-action";
+import type { DecisionRelease } from "../../lib/offer-wording";
 import { CancelEventDialog } from "../CancelEventDialog";
 import { EventRegistrationsCard } from "../EventRegistrationsCard";
 import { EventScheduleSection, useEventScheduleEditor } from "../EventScheduleEditor";
@@ -31,8 +32,10 @@ export interface EventOverviewRegistration {
 
 export interface EventOverviewProps {
   event: EventRow;
-  /** Tickets, offers out, and the seats nobody holds (`null` without a capacity). */
+  /** Tickets, held offers, and the seats nobody holds (`null` without a capacity). */
   seats: EventSeatCount;
+  /** Whether applicants can see their decisions yet. */
+  release: DecisionRelease;
   /** Every membership, to name the ones the event prices apart. */
   membershipTypes: PricedTier[];
   /** Ticket holders checked in to at least one agenda item. */
@@ -255,6 +258,7 @@ function CancelEventCard({ event }: { event: EventRow }) {
 export function EventOverview({
   event,
   seats,
+  release,
   membershipTypes,
   checkedIn,
   applications,
@@ -275,6 +279,7 @@ export function EventOverview({
             capacity={event.max_capacity}
             tickets={seats.tickets}
             heldOffers={seats.heldOffers}
+            release={release}
             seatsLeft={seats.seatsLeft}
             checkedIn={checkedIn}
             applications={event.requires_application ? applications : null}
