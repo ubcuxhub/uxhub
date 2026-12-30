@@ -36,29 +36,29 @@ and a few on/off switches.
 ## The tab
 
 `/admin/events/<id>/emails`, in the event manager beside Overview and
-Applications. Every event has it. Rows appear only when they apply: an event
-without applications has no decision emails.
+Applications. Every event has it. It is a table like Manage Users and Manage
+Events, in the order people get the emails. Rows appear only when they apply:
+an event without applications has no decision emails.
 
 ```plain text
 70 of 70 application and reminder emails sent today, across all events. The rest go out after 5:00 PM.
 
-Applications
-Application received      When someone applies                 107 sent               [on] >
-Accepted                  When decisions are released          40 sent                >
-Waitlisted                When decisions are released          20 sent                >
-Not accepted              When decisions are released          10 sent, 37 waiting    >
-Confirm your spot         24 hours before the offer expires    None yet               >
-
-Registration
-Registration confirmed    When someone registers               45 sent, 1 failed      >
-Event reminder            Before the event starts              Scheduled for Jan 14   [1 day before v] >
-Refund issued             When a refund goes through           2 sent
+Email                     When it sends                       Message    Status
+Application received      When someone applies                Standard   107 sent
+Accepted                  When decisions are released         Custom     40 sent
+Waitlisted                When decisions are released         Standard   20 sent
+Not accepted              When decisions are released         Standard   10 sent, 37 waiting
+Confirm your spot         24 hours before the offer expires   Standard   None yet
+Registration confirmed    When someone registers              Standard   45 sent, 1 failed
+Event reminder            1 day before the event              Custom     Scheduled for Jan 14
+Refund issued             When a refund goes through          Standard   2 sent
 ```
 
-Clicking a row opens its message. "Application received" also has a switch and
-the reminder a menu; both save as they change. "Always on" isn't written on the
-others, to keep the list quiet. "Refund issued" shows for an event with a price
-or a refund. An email with a message says "Custom message" under its name.
+The table holds no controls. Clicking a row opens that email in a side panel
+over the list, at its own URL (`/admin/events/<id>/emails/accepted`), so a
+refresh or a shared link keeps it open. An unknown email, or one the event
+can't send, is a 404. "Refund issued" shows for an event with a price or a
+refund.
 
 The usage line gives the reset time, midnight UTC in Vancouver. With no cap it
 shows the count alone.
@@ -89,30 +89,40 @@ within two days of the application.
 | Sent | Resend accepted the email. This doesn't prove it reached the inbox. |
 | Waiting | Due or being sent, or held by the cap, a retry or the next run |
 | Failed | Every attempt failed, or it became too late to send. The app won't try again. |
-| Off | "Application received" is switched off and none were sent. The reminder's menu says it instead. |
+| Off | "Application received" or the reminder is switched off. Any counts follow: "Off, 107 sent". |
 | Scheduled for … | Has a known send time that hasn't come |
 | None yet | Nothing sent, due or scheduled ("None sent" once the event is over) |
 
 When nothing can send, the top of the tab says why: the event is a draft (only
 execs get its application emails), it is canceled or over, or student events are
-off. A canceled or ended event still shows its counts, but nothing can be edited.
+off. A canceled or ended event still shows its counts and opens its emails, but
+nothing can be edited.
 
-### Editing a message
+### The panel
 
-Clicking a row opens that email
-(`src/features/admin/components/event-manager/EventEmailEditor.tsx`): a preview
-with a message box in it, and **Send test to me**. The preview's words come from
-the templates that send the email. The message goes after the intro, or after
-the details in a registration or reminder email.
+`src/features/admin/components/event-manager/EventEmailPanel.tsx` fills the
+drawer that user and event records use (`RecordFrame`, with no expand button):
+a preview with a message box in it, **Send test to me** and **Save**. The
+preview's words come from the templates that send the email. The message goes
+after the intro, or after the details in a registration or reminder email.
+"Application received" has its switch above the preview, and the reminder its
+menu. "Refund issued" is a preview only.
 
+- One **Save** covers the panel, but the switch or menu and the message are
+  separate database calls. If one fails, the panel says which part wasn't saved,
+  keeps what was typed, and the next Save sends only that part.
+- Closing the panel, opening another email or following a link asks first when
+  there are unsaved changes. Browser Back can't be held back.
 - Only the message is editable: bold, italic, links and lists, up to 1,000
   characters. The app writes everything else, so a deadline, amount or link
   can't be deleted or mistyped.
 - A blank message sends the standard email, and so does one that can't be read.
 - Both event reminders carry the same message.
-- Each email has its own **Save**. Saving is live at once and reaches every
-  email not sent yet. It never resends one.
-- Tests use the same Resend quota, so the 30-second wait between them stays.
+- Saving is live at once and reaches every email not sent yet. It never resends
+  one.
+- A test sends what is on screen, saved or not. Tests use the same Resend quota,
+  so there is a 30-second wait between them, which closing the panel or opening
+  another email doesn't skip.
 
 ### Moving out of the builder
 
@@ -210,6 +220,7 @@ standard wording, or need to follow several events at once.
 | --- | --- | --- |
 | 2026-12-28 | Custom messages, not full text editing | Some text differs per applicant, and mistakes can't be recalled |
 | 2026-12-28 | No link from the builder to the tab | Not needed |
+| 2026-12-29 | A table with a side panel instead of rows with a dialog | It matches Manage Users and Manage Events |
 | 2026-12-28 | Template editing goes in a club-wide page, later | It changes every event, not one |
 
 ## Open questions

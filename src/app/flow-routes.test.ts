@@ -71,6 +71,12 @@ describe("admin record routes", () => {
     expect(existsSync(path.join(ADMIN, "events", "(browse)", "[event]", "page.tsx"))).toBe(true);
   });
 
+  it("opens an event's emails over the Emails tab the same way, without a second morphing panel", () => {
+    const tab = "events/[event]/(manager)/emails/(browse)";
+    expect(read(tab, "layout.tsx")).toMatch(/<RecordFrame listHref=\{listHref\} morph=\{false\}>\{children\}<\/RecordFrame>/);
+    expect(existsSync(path.join(ADMIN, tab, "[email]", "page.tsx"))).toBe(true);
+  });
+
   it("keeps the event builder and the event's other pages outside the list", () => {
     for (const page of [
       "[event]/edit",
@@ -106,6 +112,8 @@ describe("admin record routes", () => {
       "/admin/events/[event]/check-in",
       "/admin/events/[event]/check-in/scan",
       "/admin/events/[event]/teams",
+      "/admin/events/[event]/emails",
+      "/admin/events/[event]/emails/[email]",
       "/admin/events/[event]/review-applications",
       "/admin/events/[event]/review-applications/[applicationId]",
     ]) {

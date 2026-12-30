@@ -143,8 +143,12 @@ not match it, so a stale `.env.local` cannot silently redirect a run.
   the event's header and tabs (`TabNav`) around each tab's page: `overview`,
   `agenda`, `check-in`, `teams` (shown when the event has teams),
   `review-applications` (the Applications tab, shown when the event takes
-  applications) and `emails` (what the event's emails sent, plus their
-  messages and on/off choices; see `docs/event-emails.md`). The tabs are listed in
+  applications) and `emails` (a table of what the event's emails sent; see
+  `docs/event-emails.md`). The Emails tab is a list with records of its own:
+  `emails/(browse)/layout.tsx` renders the table and a `RecordFrame` with
+  `morph={false}` (the manager is already the morph's other half), and
+  `emails/(browse)/[email]/page.tsx` opens one email's message and on/off
+  choice in the drawer. The tabs are listed in
   `src/features/admin/lib/event-manager.ts`; a new tab is a line there plus its
   page in the group. The builder and the phone scanner
   (`(scanner)/…/check-in/scan`) stay outside it; the builder opens with a

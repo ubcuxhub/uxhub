@@ -314,6 +314,12 @@ describe("loading and not found", () => {
     expect(screen.getByRole("button", { name: "Close panel (Esc)" })).toBeTruthy();
   });
 
+  it("can say why the record is missing", () => {
+    render(<Frame><RecordNotFound noun="email" description="This event doesn’t send it." /></Frame>);
+    expect(screen.getByText("This event doesn’t send it.")).toBeTruthy();
+    expect(screen.queryByText(/may have been deleted/)).toBeNull();
+  });
+
   it("refuses record parts outside a frame", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(() => render(<UserRecord />)).toThrow("inside RecordFrame");
