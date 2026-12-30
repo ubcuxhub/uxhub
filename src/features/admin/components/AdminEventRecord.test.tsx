@@ -140,7 +140,7 @@ describe("AdminEventRecord overview", () => {
     expect(registrations.textContent).toContain("10 / 40");
     expect(within(registrations).getByText("30 spots left")).toBeTruthy();
     expect(within(registrations).getByText("Checked in").nextElementSibling?.textContent).toBe("2");
-    // The one card replaces the separate stat cards.
+    // Not the separate stat cards it replaced.
     expect(document.querySelector("[data-slot='stat-card']")).toBeNull();
     expect(screen.queryByRole("group", { name: "Registered" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Seats left" })).toBeNull();
@@ -199,7 +199,7 @@ describe("AdminEventRecord overview", () => {
     renderRecord({ event: event({ requires_application: true }) });
 
     const applications = screen.getByRole("group", { name: "Applications" });
-    expect(within(applications).getByRole("link", { name: "4 in total" })).toBeTruthy();
+    expect(within(applications).getByRole("link", { name: "4 applications in total" })).toBeTruthy();
     expect(within(applications).getByRole("link", { name: "3 to review" })).toBeTruthy();
     expect(within(applications).getByRole("link", { name: "1 accepted" })).toBeTruthy();
     const review = screen.getByRole("link", { name: /^Review applications/ });

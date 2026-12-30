@@ -38,8 +38,8 @@ export function offersStat(release: DecisionRelease): { label: string; detail?: 
 }
 
 /**
- * The registrations card's row. Not "Accepted": the card's Applications
- * breakdown already has an Accepted row, which counts every acceptance.
+ * The registrations card's row. Not "Accepted": the Applications card
+ * beside it already has an Accepted row, which counts every acceptance.
  */
 export function heldOffersLabel({ released }: DecisionRelease): string {
   return released ? "Offers out" : "Offers not released";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import Link from "next/link";
 
 import { DetailList, DetailRow } from "@/components/shared/DetailRow";
@@ -33,6 +33,7 @@ export interface EventRegistrationsCardProps {
   checkedIn: number;
   /** Applications by status, for an event that takes them; leave out otherwise. */
   applications?: EventApplicationStatusCounts | null;
+  /** On each card. */
   className?: string;
 }
 
@@ -47,33 +48,50 @@ const percentOf = (part: number, whole: number) =>
   whole > 0 ? Math.min(100, Math.max(0, Math.round((part / whole) * 100))) : 0;
 
 /**
- * Seats taken against capacity: tickets solid, held offers a lighter band
- * straight after them, so the filled length is what "spots left" is left of.
- * Each segment that counts anything shows at least a dot, so a single offer
- * on a big event is still visible. The held band tucks its rounded start
- * under the tickets' rounded end.
+ * How much of `total` is taken: `solid`, then `held` as a lighter band straight
+ * after it, so on Registrations the filled length is what "spots left" is left
+ * of. Each segment that counts anything shows at least a dot, so a single
+ * offer on a big event is still visible. The held band tucks its rounded start
+ * under the solid one's rounded end. The text above it says the same, so it is
+ * hidden from screen readers unless it's given a `label`.
  */
-function SeatBar({
-  capacity,
-  tickets,
-  heldOffers,
+function CountBar({
+  total,
+  solid,
+  held = 0,
+  label,
+  valueText,
 }: {
-  capacity: number;
-  tickets: number;
-  heldOffers: number;
+  total: number;
+  solid: number;
+  held?: number;
+  label?: string;
+  valueText?: string;
 }) {
-  const ticketsWidth = percentOf(tickets, capacity);
-  // What the offers add on top of the tickets, capped at the capacity.
-  const heldWidth = percentOf(tickets + heldOffers, capacity) - ticketsWidth;
-  const showTickets = tickets > 0;
-  const showHeld = heldOffers > 0 && ticketsWidth < 100;
+  const solidWidth = percentOf(solid, total);
+  // What the held band adds on top of the solid one, capped at the total.
+  const heldWidth = percentOf(solid + held, total) - solidWidth;
+  const showSolid = solid > 0;
+  const showHeld = held > 0 && solidWidth < 100;
   return (
-    <div aria-hidden className="flex h-2 overflow-hidden rounded-full bg-muted">
-      {showTickets ? (
+    <div
+      {...(label
+        ? {
+            role: "progressbar",
+            "aria-label": label,
+            "aria-valuemin": 0,
+            "aria-valuemax": total,
+            "aria-valuenow": solid,
+            "aria-valuetext": valueText,
+          }
+        : { "aria-hidden": true })}
+      className="flex h-2 overflow-hidden rounded-full bg-muted"
+    >
+      {showSolid ? (
         <div
-          data-segment="tickets"
+          data-segment="solid"
           className="relative min-w-2 shrink-0 rounded-full bg-primary"
-          style={{ width: `${ticketsWidth}%` }}
+          style={{ width: `${solidWidth}%` }}
         />
       ) : null}
       {showHeld ? (
@@ -82,9 +100,9 @@ function SeatBar({
           className={cn(
             // Stronger on dark, where the blue sits close to the track.
             "shrink-0 rounded-full bg-primary/30 dark:bg-primary/50",
-            showTickets ? "-ml-2 min-w-4" : "min-w-2"
+            showSolid ? "-ml-2 min-w-4" : "min-w-2"
           )}
-          style={{ width: showTickets ? `calc(${heldWidth}% + 0.5rem)` : `${heldWidth}%` }}
+          style={{ width: showSolid ? `calc(${heldWidth}% + 0.5rem)` : `${heldWidth}%` }}
         />
       ) : null}
     </div>
@@ -94,73 +112,169 @@ function SeatBar({
 /** One application row: its count links to the review list on those chips. */
 const APPLICATION_ROWS: readonly {
   label: string;
-  /** What the count is, for the link's accessible name: "3 to review". */
+  /** What the count is, for the link's accessible name: "3 waitlisted". */
   noun: string;
   count: (counts: EventApplicationStatusCounts) => number;
   states: readonly ApplicationReviewState[];
 }[] = [
-  { label: "To review", noun: "to review", count: (c) => c.submitted, states: ["submitted"] },
   // Every acceptance: an open offer, a ticket (Going) or a lapsed offer, so
-  // the four rows add up to the total.
+  // the three rows add up to the reviewed count.
   { label: "Accepted", noun: "accepted", count: (c) => c.accepted, states: ACCEPTED_REVIEW_STATES },
   { label: "Waitlisted", noun: "waitlisted", count: (c) => c.waitlisted, states: ["waitlisted"] },
   { label: "Rejected", noun: "rejected", count: (c) => c.rejected, states: ["rejected"] },
 ];
 
+const COUNT_LINK =
+  "rounded-sm tabular-nums text-primary underline-offset-4 hover:underline focus-visible:focus-ring";
+
 function CountLink({ href, count, noun }: { href: string; count: number; noun: string }) {
   return (
     <Link
       href={href}
-      // Starts with the number it shows: "3 to review".
+      // Starts with the number it shows: "3 waitlisted".
       aria-label={`${count} ${noun}`}
-      className="rounded-sm tabular-nums text-primary underline-offset-4 hover:underline focus-visible:focus-ring"
+      className={COUNT_LINK}
     >
       {count}
     </Link>
   );
 }
 
-function ApplicationsSection({
-  eventId,
-  counts,
-}: {
-  eventId: string;
-  counts: EventApplicationStatusCounts;
-}) {
-  const labelId = useId();
+/**
+ * The big count and what's left of it. Two narrow cards side by side put the
+ * second under the first on both, so their bars and rows still line up.
+ */
+function Headline({ count, rest, paired }: { count: ReactNode; rest: ReactNode; paired: boolean }) {
   return (
-    <div role="group" aria-labelledby={labelId} className="flex flex-col">
-      {/* A header row on the rows' own rhythm: 12px to its rule, as theirs. */}
-      <div className="flex items-baseline justify-between gap-4 border-b border-border-subtle pb-3">
-        <p id={labelId} className="text-body-medium">
-          Applications
-        </p>
-        <CountLink href={reviewListHref(eventId, [])} count={counts.total} noun="in total" />
-      </div>
-      <DetailList>
-        {APPLICATION_ROWS.map((row, index) => (
-          <DetailRow
-            key={row.label}
-            label={row.label}
-            className={cn(ROW, index === APPLICATION_ROWS.length - 1 && "border-b-0 pb-0")}
-          >
-            <CountLink
-              href={reviewListHref(eventId, row.states)}
-              count={row.count(counts)}
-              noun={row.noun}
-            />
-          </DetailRow>
-        ))}
-      </DetailList>
+    <div
+      className={cn(
+        "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1",
+        paired && "@[30rem]:flex-col @[30rem]:items-start @3xl:flex-row @3xl:items-baseline"
+      )}
+    >
+      <p className="text-h1 tabular-nums">{count}</p>
+      <p className="text-small text-muted-foreground">{rest}</p>
     </div>
   );
 }
 
+/** One of the pair: a label, a headline, and rows that sit on the card's bottom edge. */
+function NumbersCard({
+  label,
+  className,
+  headline,
+  children,
+}: {
+  label: string;
+  className?: string;
+  headline: ReactNode;
+  /** The rows; left out when there is nothing to break down. */
+  children?: ReactNode;
+}) {
+  const labelId = useId();
+  return (
+    <Card role="group" aria-labelledby={labelId} className={cn("gap-4", className)}>
+      <CardHeader>
+        {/* A label, as StatCard's: on Overview the list beside it is the Registrations heading. */}
+        <p id={labelId} className="text-small font-medium text-muted-foreground">
+          {label}
+        </p>
+      </CardHeader>
+      <CardContent className="flex flex-1 flex-col gap-4">
+        {headline}
+        {/* Side by side the cards are equally tall, so both lists' rows line up. */}
+        {children ? <DetailList className="mt-auto">{children}</DetailList> : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ApplicationsCard({
+  eventId,
+  counts,
+  className,
+}: {
+  eventId: string;
+  counts: EventApplicationStatusCounts;
+  className?: string;
+}) {
+  // The total is every submitted application, so this is what the rows add up to.
+  const toReview = counts.submitted;
+  const reviewed = counts.total - toReview;
+  if (counts.total === 0) {
+    return (
+      <NumbersCard
+        label="Applications"
+        className={className}
+        headline={<p className="text-muted-foreground">No applications yet</p>}
+      />
+    );
+  }
+  return (
+    <NumbersCard
+      label="Applications"
+      className={className}
+      headline={
+        <>
+          <Headline
+            paired
+            count={
+              <>
+                {reviewed}
+                <span className="text-body-medium text-muted-foreground">
+                  {" / "}
+                  <CountLink
+                    href={reviewListHref(eventId, [])}
+                    count={counts.total}
+                    noun={`${counts.total === 1 ? "application" : "applications"} in total`}
+                  />
+                  {" reviewed"}
+                </span>
+              </>
+            }
+            rest={
+              toReview === 0 ? (
+                "All reviewed"
+              ) : (
+                <Link href={reviewListHref(eventId, ["submitted"])} className={COUNT_LINK}>
+                  {toReview} to review
+                </Link>
+              )
+            }
+          />
+          <CountBar
+            total={counts.total}
+            solid={reviewed}
+            label="Applications reviewed"
+            valueText={`${reviewed} of ${counts.total} reviewed`}
+          />
+        </>
+      }
+    >
+      {APPLICATION_ROWS.map((row, index) => (
+        <DetailRow
+          key={row.label}
+          label={row.label}
+          className={cn(ROW, index === APPLICATION_ROWS.length - 1 && "border-b-0 pb-0")}
+        >
+          <CountLink
+            href={reviewListHref(eventId, row.states)}
+            count={row.count(counts)}
+            noun={row.noun}
+          />
+        </DetailRow>
+      ))}
+    </NumbersCard>
+  );
+}
+
 /**
- * An event's registration numbers: tickets and held offers against capacity,
- * who's going, holding an offer and checked in, and, for an event that takes
- * applications, where they stand. The event manager's Overview and the event
- * drawer both show it.
+ * An event's numbers: a Registrations card (tickets and held offers against
+ * capacity, who's going, holding an offer and checked in) and, for an event
+ * that takes applications, an Applications card (how many are reviewed, and
+ * the decisions). Side by
+ * side where their container has room, stacked where it doesn't. The event
+ * manager's Overview and the event drawer both show them.
  */
 export function EventRegistrationsCard({
   eventId,
@@ -173,7 +287,6 @@ export function EventRegistrationsCard({
   applications,
   className,
 }: EventRegistrationsCardProps) {
-  const labelId = useId();
   const capped = capacity != null;
   const left = capped ? Math.max(0, seatsLeft ?? capacity - tickets - heldOffers) : null;
   // Offers come from applications: the row shows on every event that takes
@@ -181,27 +294,29 @@ export function EventRegistrationsCard({
   const showOffers = applications != null || heldOffers > 0;
 
   return (
-    <Card role="group" aria-labelledby={labelId} className={cn("gap-4", className)}>
-      <CardHeader>
-        {/* A label, as StatCard's: on Overview the list beside it is the Registrations heading. */}
-        <p id={labelId} className="text-small font-medium text-muted-foreground">
-          Registrations
-        </p>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <p className="text-h1 tabular-nums">
-            {tickets}
-            {capped ? (
-              <span className="text-body-medium text-muted-foreground"> / {capacity}</span>
-            ) : null}
-          </p>
-          <p className="text-small text-muted-foreground">
-            {left === null ? "No capacity limit" : `${plural(left, "spot", "spots")} left`}
-          </p>
-        </div>
-        {capped ? <SeatBar capacity={capacity} tickets={tickets} heldOffers={heldOffers} /> : null}
-        <DetailList>
+    <div className="@container">
+      <div className={cn("grid gap-4", applications && "@[30rem]:grid-cols-2")}>
+        <NumbersCard
+          label="Registrations"
+          className={className}
+          headline={
+            <>
+              <Headline
+                paired={applications != null}
+                count={
+                  <>
+                    {tickets}
+                    {capped ? (
+                      <span className="text-body-medium text-muted-foreground"> / {capacity}</span>
+                    ) : null}
+                  </>
+                }
+                rest={left === null ? "No capacity limit" : `${plural(left, "spot", "spots")} left`}
+              />
+              {capped ? <CountBar total={capacity} solid={tickets} held={heldOffers} /> : null}
+            </>
+          }
+        >
           <DetailRow label="Going" className={ROW}>
             <span className="tabular-nums">{tickets}</span>
           </DetailRow>
@@ -213,15 +328,11 @@ export function EventRegistrationsCard({
           <DetailRow label="Checked in" className={cn(ROW, "border-b-0 pb-0")}>
             <span className="tabular-nums">{checkedIn}</span>
           </DetailRow>
-        </DetailList>
+        </NumbersCard>
         {applications ? (
-          // A rule with more room either side than a row gets (24px against
-          // 12px), so the break reads as a new section, not one more row.
-          <div className="mt-2 border-t border-border-subtle pt-6">
-            <ApplicationsSection eventId={eventId} counts={applications} />
-          </div>
+          <ApplicationsCard eventId={eventId} counts={applications} className={className} />
         ) : null}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

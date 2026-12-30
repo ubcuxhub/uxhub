@@ -118,8 +118,8 @@ describe("EventOverview", () => {
     expect(card.textContent).toContain("12 / 40");
     expect(within(card).getByText("26 spots left")).toBeTruthy();
     expect(within(card).getByText("Checked in")).toBeTruthy();
-    const applications = within(card).getByRole("group", { name: "Applications" });
-    expect(within(applications).getByRole("link", { name: "15 in total" })).toBeTruthy();
+    const applications = screen.getByRole("group", { name: "Applications" });
+    expect(within(applications).getByRole("link", { name: "15 applications in total" })).toBeTruthy();
     expect(within(applications).getByRole("link", { name: "6 accepted" })).toBeTruthy();
   });
 

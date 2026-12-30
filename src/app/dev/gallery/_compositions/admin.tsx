@@ -120,9 +120,10 @@ function ReportingStatistics() {
 }
 
 /**
- * The event manager's Overview and the event drawer share this card. The
- * second is an event whose first acceptance hasn't bought a ticket yet: no
- * one going, one seat held by the offer.
+ * The event manager's Overview and the event drawer share these cards:
+ * Registrations, and Applications for an event that takes them. The second
+ * event's first acceptance hasn't bought a ticket yet: no one going, one seat
+ * held by the offer.
  */
 function EventRegistrations() {
   return (
