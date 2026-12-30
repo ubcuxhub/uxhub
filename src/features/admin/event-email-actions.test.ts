@@ -37,7 +37,7 @@ beforeEach(() => {
 it("saves a message against the version it was loaded with", async () => {
   expect(await saveEventEmailMessageAction({ ...input, version: JSON.stringify(message), message: plainDescription("New") })).toEqual({ ok: true });
   expect(mocks.message).toHaveBeenCalledExactlyOnceWith("service", eventId, "accepted", plainDescription("New"), message);
-  expect(mocks.revalidate).toHaveBeenCalledWith(`/admin/events/${eventId}/emails`);
+  expect(mocks.revalidate).toHaveBeenCalledWith(`/admin/events/${eventId}/emails`, "layout");
 });
 
 it("saves a blank message as none, which sends the standard email", async () => {
@@ -103,8 +103,13 @@ describe("a test email", () => {
     expect(html).toContain(detail);
   });
 
+  it("tests the reminder choice on screen, saved or not", async () => {
+    await sendTestEventEmailAction({ eventId, email: "event_reminder", message, reminderSchedule: "2h" });
+    expect(mocks.send.mock.calls[0][0].subject).not.toContain("tomorrow");
+  });
+
   it("refuses bad input and an event that is gone without sending", async () => {
-    for (const bad of [{ email: "refund_issued" }, { message: "x" }, { eventId: "x" }, { message: plainDescription("x".repeat(1001)) }]) {
+    for (const bad of [{ email: "refund_issued" }, { message: "x" }, { eventId: "x" }, { reminderSchedule: "weekly" }, { message: plainDescription("x".repeat(1001)) }]) {
       expect(await sendTestEventEmailAction({ eventId, email: "accepted", message, ...bad } as never)).toMatchObject({ ok: false });
     }
     mocks.event.mockResolvedValue(null);

@@ -1,7 +1,7 @@
 import { formatCents } from "@/lib/money";
 
 import { ctaButton, escapeHtml, renderEmailLayout } from "./layout";
-import { detailRow } from "./email-copy";
+import { detailRow, emailDetails, type EmailCopy } from "./email-copy";
 
 /**
  * The email a buyer gets for each completed Square refund on one of their
@@ -49,7 +49,8 @@ function paragraph(text: string) {
   return `<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#4b5563;">${escapeHtml(text)}</p>`;
 }
 
-export function renderRefundIssuedEmail({
+/** The email's words. The event's Emails tab previews them too. */
+export function refundIssuedCopy({
   kind,
   itemName,
   userName,
@@ -60,41 +61,52 @@ export function renderRefundIssuedEmail({
   ticketNoLongerValid,
   purchasesUrl,
   orderId,
-}: RefundIssuedEmailInput): { subject: string; html: string } {
+}: RefundIssuedEmailInput): EmailCopy {
   const full = refundCents >= paidCents;
   const amount = formatRefundAmount(refundCents, currency);
   const name = userName.trim();
   const hi = name ? `Hi ${name}` : "Hi there";
   const what = kind === "event_ticket" ? `your ticket for ${itemName}` : `your ${itemName} membership`;
 
-  const details = [
-    detailRow(kind === "event_ticket" ? "Event" : "Membership", itemName),
-    detailRow("Amount refunded", amount),
-    detailRow("Refund", full ? "Full refund" : "Partial refund"),
-    full
-      ? ""
-      : detailRow(
-          "Refunded so far",
-          `${formatRefundAmount(Math.min(totalRefundedCents, paidCents), currency)} of ${formatRefundAmount(paidCents, currency)}`
-        ),
-    detailRow("Order ID", orderId),
-  ].join("");
-
   return {
     subject: `Your refund for ${itemName}`,
+    heading: "Your refund is on its way",
+    hubbo: "resting",
+    intro: full
+      ? `${hi}, we’ve refunded ${what} in full.`
+      : `${hi}, we’ve refunded part of what you paid for ${what}.`,
+    details: emailDetails([
+      { label: kind === "event_ticket" ? "Event" : "Membership", value: itemName },
+      { label: "Amount refunded", value: amount },
+      { label: "Refund", value: full ? "Full refund" : "Partial refund" },
+      {
+        label: "Refunded so far",
+        value: full
+          ? null
+          : `${formatRefundAmount(Math.min(totalRefundedCents, paidCents), currency)} of ${formatRefundAmount(paidCents, currency)}`,
+      },
+      { label: "Order ID", value: orderId },
+    ]),
+    paragraphs: [
+      ...(kind === "event_ticket" && ticketNoLongerValid ? [`Your ticket for ${itemName} is no longer valid.`] : []),
+      "Refunds usually take 5–10 business days to appear, depending on your bank.",
+    ],
+    ...(purchasesUrl ? { button: "View your purchases" } : {}),
+  };
+}
+
+export function renderRefundIssuedEmail(input: RefundIssuedEmailInput): { subject: string; html: string } {
+  const { subject, heading, hubbo, intro, details = [], paragraphs, button } = refundIssuedCopy(input);
+  return {
+    subject,
     html: renderEmailLayout({
-      heading: "Your refund is on its way",
-      hubbo: "resting",
-      intro: full
-        ? `${hi}, we’ve refunded ${what} in full.`
-        : `${hi}, we’ve refunded part of what you paid for ${what}.`,
+      heading,
+      hubbo,
+      intro,
       body: [
-        `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">${details}</table>`,
-        kind === "event_ticket" && ticketNoLongerValid
-          ? paragraph(`Your ticket for ${itemName} is no longer valid.`)
-          : "",
-        paragraph("Refunds usually take 5–10 business days to appear, depending on your bank."),
-        purchasesUrl ? ctaButton({ label: "View your purchases", url: escapeHtml(purchasesUrl) }) : "",
+        `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">${details.map(({ label, value }) => detailRow(label, value)).join("")}</table>`,
+        ...paragraphs.map(paragraph),
+        button && input.purchasesUrl ? ctaButton({ label: button, url: escapeHtml(input.purchasesUrl) }) : "",
       ].join(""),
     }),
   };

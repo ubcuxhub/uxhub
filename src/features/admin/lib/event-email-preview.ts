@@ -1,9 +1,10 @@
 import { applicationEmailCopy } from "@/lib/email/application-templates";
 import type { EmailCopy } from "@/lib/email/email-copy";
+import { refundIssuedCopy } from "@/lib/email/refund-templates";
 import { eventReminderCopy } from "@/lib/email/reminder-templates";
 import { eventConfirmationCopy } from "@/lib/email/templates";
-import type { MessageEmail } from "@/lib/email-messages";
 import type { EventApplicationSettingsRow, EventRow } from "@/lib/supabase/models";
+import type { EventEmail } from "@/lib/supabase-helpers/event-emails";
 import { formatUserName, type UserName } from "@/lib/user-name";
 
 /** The parts of the event its emails mention, for the preview and test emails. */
@@ -19,6 +20,7 @@ export interface EventEmailContext {
     | "location_address"
     | "location_address_url"
     | "regular_price"
+    | "member_price"
     | "reminder_schedule"
   >;
   slug: string;
@@ -48,6 +50,7 @@ export function eventEmailContext(
       location_address: event.location_address,
       location_address_url: event.location_address_url,
       regular_price: event.regular_price,
+      member_price: event.member_price,
       reminder_schedule: event.reminder_schedule,
     },
     slug: event.configured_slug ?? event.slug,
@@ -55,6 +58,9 @@ export function eventEmailContext(
     decisionsReleaseAt: release && Date.parse(release) > now.getTime() ? new Date(release).toISOString() : null,
   };
 }
+
+/** A ticket's price in a made-up refund, for an event that has none any more. */
+const EXAMPLE_PRICE = 10;
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -64,7 +70,7 @@ const DAY = 24 * 60 * 60 * 1000;
  * from the event. An event with both reminders shows the first.
  */
 export function eventEmailCopy(
-  email: MessageEmail,
+  email: EventEmail,
   { event, confirmationDeadline, decisionsReleaseAt }: EventEmailContext,
   person: UserName,
   hasCustomMessage: boolean
@@ -93,6 +99,22 @@ export function eventEmailCopy(
         // As it goes out on time: the day before.
         ...(event.starts_at ? { now: new Date(Date.parse(event.starts_at) - DAY) } : {}),
       });
+    case "refund_issued": {
+      const cents = Math.round((Number(event.regular_price) || Number(event.member_price) || EXAMPLE_PRICE) * 100);
+      return refundIssuedCopy({
+        kind: "event_ticket",
+        itemName: event.name,
+        userName: formatUserName(person),
+        refundCents: cents,
+        paidCents: cents,
+        totalRefundedCents: cents,
+        currency: "CAD",
+        ticketNoLongerValid: true,
+        // Only whether there is one shows in the words.
+        purchasesUrl: "#",
+        orderId: "Example",
+      });
+    }
     default:
       return applicationEmailCopy({
         kind: email,

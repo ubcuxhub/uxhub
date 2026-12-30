@@ -49,7 +49,8 @@ async function save(eventId: string, setting: string, write: () => Promise<Email
   try {
     const outcome = await write();
     if (outcome !== "saved") return { ok: false, error: REFUSALS[outcome] };
-    revalidatePath(`/admin/events/${eventId}/emails`);
+    // The list is a layout, with the open email's panel below it.
+    revalidatePath(`/admin/events/${eventId}/emails`, "layout");
     return { ok: true };
   } catch (error) {
     log.error("admin.event_email_save_failed", { eventId, setting, ...errorFields(error) });
@@ -117,7 +118,7 @@ export type TestEventEmailResult = { ok: true; sentTo: string } | { ok: false; e
 const SEND_FAILED = "Couldn’t send the test email. Try again.";
 
 /**
- * Sends one of the event's emails with `message` as typed, saved or not, to the
+ * Sends one of the event's emails as it is on screen, saved or not, to the
  * signed-in exec and nobody else: the address is never taken from the input.
  * It touches no application, ticket or delivery record.
  */
@@ -125,13 +126,21 @@ export async function sendTestEventEmailAction(input: {
   eventId: string;
   email: MessageEmail;
   message: EventDescription | null;
+  /** The reminder choice on screen, which may not be saved yet. Defaults to the stored one. */
+  reminderSchedule?: ReminderSchedule;
 }): Promise<TestEventEmailResult> {
   const user = await requireAdmin();
   if (!user.email) return { ok: false, error: "Your account has no email address." };
 
-  const { eventId, email } = input;
+  const { eventId, email, reminderSchedule } = input;
   const message = parseEmailMessage(input.message);
-  if (typeof eventId !== "string" || !isUuid(eventId) || !isMessageEmail(email) || message === undefined) {
+  if (
+    typeof eventId !== "string" ||
+    !isUuid(eventId) ||
+    !isMessageEmail(email) ||
+    message === undefined ||
+    (reminderSchedule !== undefined && !isReminderSchedule(reminderSchedule))
+  ) {
     return { ok: false, error: SEND_FAILED };
   }
   if (isMessageTooLong(message)) return { ok: false, error: "Shorten the message before sending a test." };
@@ -143,7 +152,11 @@ export async function sendTestEventEmailAction(input: {
     ]);
     const origin = getHeadersOrigin(await headers());
     if (!event || !origin) return { ok: false, error: SEND_FAILED };
-    const context = eventEmailContext(event, settings, new Date());
+    const context = eventEmailContext(
+      reminderSchedule ? { ...event, reminder_schedule: reminderSchedule } : event,
+      settings,
+      new Date()
+    );
     const { subject, html } = renderEmailCopy(eventEmailCopy(email, context, user, hasMessage(message)), {
       message,
       buttonUrl: (email === "received" ? portalApplicationUrl : portalEventUrl)(origin, context.slug),

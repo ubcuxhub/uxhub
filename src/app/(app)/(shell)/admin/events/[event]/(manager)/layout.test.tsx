@@ -184,6 +184,8 @@ describe("event manager layout", () => {
     [`${BASE}/agenda`, "Agenda"],
     [`${BASE}/review-applications`, "Applications 3"],
     [`${BASE}/review-applications/0b6f8a3e-1d2c-4f5e-9a8b-7c6d5e4f3a2b`, "Applications 3"],
+    [`${BASE}/emails`, "Emails"],
+    [`${BASE}/emails/event_reminder`, "Emails"],
   ])("marks the tab for %s", async (pathname, label) => {
     mocks.event.mockResolvedValue(event({ requires_application: true }));
     await renderAt(pathname);

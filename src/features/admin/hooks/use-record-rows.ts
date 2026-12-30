@@ -25,9 +25,12 @@ function pathOf(href: string) {
  * <TableRow {...records.rowProps(href)}>
  *   <TableCell><TableRowLink {...records.linkProps(href)}>Dora</TableRowLink></TableCell>
  * ```
+ *
+ * `currentPath` stands in for the URL in demos; routes leave it unset.
  */
-export function useRecordRows(listHref: string) {
-  const pathname = usePathname();
+export function useRecordRows(listHref: string, currentPath?: string) {
+  const routerPathname = usePathname();
+  const pathname = currentPath ?? routerPathname;
   const list = pathOf(listHref);
   const recordOpen = pathname.startsWith(`${list}/`);
   const activePath = recordOpen ? pathOf(pathname) : null;

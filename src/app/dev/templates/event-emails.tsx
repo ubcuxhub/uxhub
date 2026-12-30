@@ -1,18 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 
+import { RecordFrame } from "@/components/shared/RecordDrawer";
+import { EventEmailPanel } from "@/features/admin/components/event-manager/EventEmailPanel";
 import { EventEmails } from "@/features/admin/components/event-manager/EventEmails";
+import { EventEmailsProvider } from "@/features/admin/components/event-manager/EventEmailsProvider";
 import type { EventEmailsClient } from "@/features/admin/components/event-manager/event-emails-client";
 import { eventEmailContext } from "@/features/admin/lib/event-email-preview";
 import {
   describeBulkUsage,
-  eventEmailGroups,
   eventEmailMessages,
+  eventEmailRows,
   eventEmailsLocked,
   eventEmailsNotice,
 } from "@/features/admin/lib/event-emails";
-import type { EventEmailCounts, EventEmailStatus } from "@/lib/supabase-helpers/event-emails";
+import { isMessageEmail } from "@/lib/email-messages";
+import type { EventEmail, EventEmailCounts, EventEmailStatus } from "@/lib/supabase-helpers/event-emails";
 import type { ReminderSchedule } from "@/lib/supabase-helpers/event-reminders";
 
 /**
@@ -21,6 +25,7 @@ import type { ReminderSchedule } from "@/lib/supabase-helpers/event-reminders";
  * 600ms per call.
  */
 
+const LIST = "/dev/templates/emails";
 const RELEASE = "2026-12-28T20:00:00Z";
 const NOW = new Date("2026-12-28T21:30:00Z");
 
@@ -29,7 +34,7 @@ const EVENT = {
   slug: "uxathon-2027",
   configured_slug: null,
   status: "active" as "draft" | "active",
-  canceled_at: null,
+  canceled_at: null as string | null,
   starts_at: "2027-01-15T17:00:00Z",
   ends_at: "2027-01-17T01:00:00Z",
   requires_application: true,
@@ -86,6 +91,7 @@ export const EMAILS_SCENARIOS: Record<string, EmailsScenario> = {
     cap: 70,
   },
   "emails-draft": { event: { status: "draft" }, receivedOff: true, status: NONE, used: 0, cap: 70 },
+  "emails-canceled": { event: { canceled_at: "2026-12-27T18:00:00Z" }, status: { ...MID_RELEASE, rejected: counts(47), refund_issued: counts(12, 3) }, used: 12, cap: 70 },
   "emails-no-applications": {
     event: { requires_application: false, regular_price: 0, member_price: 0, configured_price: 0 },
     status: { ...NONE, registration_confirmed: counts(84) },
@@ -104,6 +110,7 @@ export function EmailsTemplate({ scenario }: { scenario: EmailsScenario }) {
   });
   const [schedule, setSchedule] = useState<ReminderSchedule>("1d");
   const [received, setReceived] = useState(!scenario.receivedOff);
+  const [open, setOpen] = useState(false);
   const event = { ...EVENT, ...scenario.event, reminder_schedule: schedule };
 
   const client: EventEmailsClient = {
@@ -128,18 +135,47 @@ export function EmailsTemplate({ scenario }: { scenario: EmailsScenario }) {
     },
   };
 
+  const messages = eventEmailMessages(stored, stored);
+  const rows = eventEmailRows({ event, decisionsReleaseAt: RELEASE, applicationReceived: received, status: scenario.status, studentEvents: true, now: NOW });
+  // Keeps the last email while the panel slides out.
+  const [shown, setShown] = useState<EventEmail>("registration_confirmed");
+  const row = rows.find(({ email }) => email === shown);
+
+  // The rows are links to routes that don't exist here, so open the email in place.
+  const openRow = (click: MouseEvent) => {
+    const href = (click.target as Element).closest("[data-table-row-opener]")?.getAttribute("href");
+    if (!href) return;
+    click.preventDefault();
+    setShown(href.slice(LIST.length + 1) as EventEmail);
+    setOpen(true);
+  };
+
   return (
-    <EventEmails
-      eventId="fixture-event"
-      context={eventEmailContext(event, { confirmation_deadline: "2027-01-08T07:59:00Z", decisions_release_at: RELEASE }, NOW)}
-      groups={eventEmailGroups({ event, decisionsReleaseAt: RELEASE, applicationReceived: received, status: scenario.status, studentEvents: true, now: NOW })}
-      messages={eventEmailMessages(stored, stored)}
-      reminderSchedule={schedule}
-      applicationReceived={received}
-      notice={eventEmailsNotice(event, true, NOW)}
-      usage={describeBulkUsage(scenario.used, scenario.cap, NOW)}
-      locked={eventEmailsLocked(event, NOW)}
-      client={client}
-    />
+    <EventEmailsProvider eventId="fixture-event" client={client}>
+      <div onClickCapture={openRow}>
+        <EventEmails
+          listHref={LIST}
+          currentPath={open ? `${LIST}/${shown}` : LIST}
+          rows={rows}
+          messages={messages}
+          notice={eventEmailsNotice(event, true, NOW)}
+          usage={describeBulkUsage(scenario.used, scenario.cap, NOW)}
+        />
+      </div>
+      <RecordFrame listHref={LIST} open={open} onClose={() => setOpen(false)} morph={false}>
+        {row ? (
+          <EventEmailPanel
+            key={shown}
+            context={eventEmailContext(event, { confirmation_deadline: "2027-01-08T07:59:00Z", decisions_release_at: RELEASE }, NOW)}
+            email={shown}
+            title={row.name}
+            message={isMessageEmail(shown) ? messages[shown] : null}
+            reminderSchedule={schedule}
+            applicationReceived={received}
+            locked={eventEmailsLocked(event, NOW)}
+          />
+        ) : null}
+      </RecordFrame>
+    </EventEmailsProvider>
   );
 }

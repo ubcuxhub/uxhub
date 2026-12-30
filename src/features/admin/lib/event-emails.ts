@@ -4,7 +4,7 @@ import { isDecisionKind, MESSAGE_EMAILS, parseEmailMessage, type MessageEmail } 
 import type { EventDescription } from "@/lib/event-description";
 import type { EventRow } from "@/lib/supabase/models";
 import type { EventEmail, EventEmailCounts, EventEmailStatus } from "@/lib/supabase-helpers/event-emails";
-import type { ReminderSchedule } from "@/lib/supabase-helpers/event-reminders";
+import { isReminderSchedule, type ReminderSchedule } from "@/lib/supabase-helpers/event-reminders";
 
 import { eventHasEnded } from "./event-facts";
 
@@ -45,14 +45,11 @@ export interface EventEmailRow {
   name: string;
   /** What sends it. */
   when: string;
+  /** Switched off, whatever was sent before. */
+  off: boolean;
   counts: EventEmailCounts;
-  /** Said when every count is zero; null says nothing. */
-  idle: string | null;
-}
-
-export interface EventEmailGroup {
-  title: string;
-  rows: EventEmailRow[];
+  /** Said when every count is zero and it isn't off. */
+  idle: string;
 }
 
 type EmailEvent = Pick<
@@ -88,7 +85,7 @@ export function eventEmailsLocked(event: Pick<EmailEvent, "status" | "canceled_a
 }
 
 /** The emails this event can send, in the order people get them. */
-export function eventEmailGroups({
+export function eventEmailRows({
   event,
   decisionsReleaseAt,
   applicationReceived,
@@ -103,7 +100,7 @@ export function eventEmailGroups({
   status: EventEmailStatus;
   studentEvents: boolean;
   now: Date;
-}): EventEmailGroup[] {
+}): EventEmailRow[] {
   const over = eventEmailsLocked(event, now);
   const sends = event.status === "active" && !over && studentEvents;
   const nothing = over ? "None sent" : "None yet";
@@ -111,10 +108,11 @@ export function eventEmailGroups({
     sends && at !== null && at > now.getTime()
       ? `Scheduled for ${formatEventDate(new Date(at).toISOString(), { month: "short", year: undefined })}`
       : nothing;
-  const row = (email: EventEmail, name: string, when: string, idle: string | null = nothing): EventEmailRow => ({
+  const row = (email: EventEmail, name: string, when: string, { off = false, idle = nothing } = {}): EventEmailRow => ({
     email,
     name,
     when,
+    off,
     counts: status[email],
     idle,
   });
@@ -124,34 +122,27 @@ export function eventEmailGroups({
   const paid = [event.regular_price, event.member_price, event.configured_price].some((price) => Number(price) > 0);
   const refunds = Object.values(status.refund_issued).some((count) => count > 0);
 
+  const reminder = isReminderSchedule(event.reminder_schedule) ? event.reminder_schedule : "off";
+  const decision = { idle: scheduled(release) };
+
   return [
     ...(event.requires_application
       ? [
-          {
-            title: "Applications",
-            rows: [
-              row("received", "Application received", "When someone applies", applicationReceived ? nothing : "Off"),
-              row("accepted", "Accepted", decided, scheduled(release)),
-              row("waitlisted", "Waitlisted", decided, scheduled(release)),
-              row("rejected", "Not accepted", decided, scheduled(release)),
-              row("offer_reminder", "Confirm your spot", "24 hours before the offer expires"),
-            ],
-          },
+          row("received", "Application received", "When someone applies", { off: !applicationReceived }),
+          row("accepted", "Accepted", decided, decision),
+          row("waitlisted", "Waitlisted", decided, decision),
+          row("rejected", "Not accepted", decided, decision),
+          row("offer_reminder", "Confirm your spot", "24 hours before the offer expires"),
         ]
       : []),
-    {
-      title: "Registration",
-      rows: [
-        row("registration_confirmed", "Registration confirmed", "When someone registers"),
-        row(
-          "event_reminder",
-          "Event reminder",
-          "Before the event starts",
-          event.reminder_schedule === "off" ? null : scheduled(nextReminderAt(event, now.getTime()))
-        ),
-        ...(paid || refunds ? [row("refund_issued", "Refund issued", "When a refund goes through")] : []),
-      ],
-    },
+    row("registration_confirmed", "Registration confirmed", "When someone registers"),
+    row(
+      "event_reminder",
+      "Event reminder",
+      reminder === "off" ? "Before the event starts" : `${REMINDER_LABELS[reminder]} the event`,
+      { off: reminder === "off", idle: scheduled(nextReminderAt(event, now.getTime())) }
+    ),
+    ...(paid || refunds ? [row("refund_issued", "Refund issued", "When a refund goes through")] : []),
   ];
 }
 

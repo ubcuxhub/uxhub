@@ -5,7 +5,7 @@ import { EVENT_EMAILS, type EventEmailStatus } from "@/lib/supabase-helpers/even
 import type { SaveAdminEventInput } from "../event-builder-actions";
 import {
   describeBulkUsage,
-  eventEmailGroups,
+  eventEmailRows,
   eventEmailMessages,
   eventEmailsLocked,
   eventEmailsNotice,
@@ -28,7 +28,7 @@ const event = {
 const none = Object.fromEntries(EVENT_EMAILS.map((email) => [email, { sent: 0, waiting: 0, failed: 0 }])) as EventEmailStatus;
 
 function rows(changes: Partial<typeof event> = {}, options: { release?: string | null; status?: EventEmailStatus; studentEvents?: boolean; received?: boolean } = {}) {
-  const groups = eventEmailGroups({
+  const list = eventEmailRows({
     event: { ...event, ...changes },
     decisionsReleaseAt: options.release ?? null,
     applicationReceived: options.received ?? true,
@@ -36,10 +36,10 @@ function rows(changes: Partial<typeof event> = {}, options: { release?: string |
     studentEvents: options.studentEvents ?? true,
     now,
   });
-  return Object.fromEntries(groups.flatMap((group) => group.rows).map((row) => [row.email, row]));
+  return Object.fromEntries(list.map((row) => [row.email, row]));
 }
 
-describe("eventEmailGroups", () => {
+describe("eventEmailRows", () => {
   it("lists only the emails the event can send", () => {
     expect(Object.keys(rows())).toEqual([...EVENT_EMAILS]);
     expect(Object.keys(rows({ requires_application: false, regular_price: 0 }))).toEqual(["registration_confirmed", "event_reminder"]);
@@ -49,14 +49,13 @@ describe("eventEmailGroups", () => {
   });
 
   it("says Application received is off, without hiding what went out", () => {
-    expect(rows().received.idle).toBe("None yet");
-    expect(rows({}, { received: false }).received).toMatchObject({ idle: "Off", counts: none.received });
+    expect(rows().received).toMatchObject({ off: false, idle: "None yet" });
     const sent = { ...none, received: { sent: 107, waiting: 0, failed: 0 } };
-    expect(rows({}, { received: false, status: sent }).received.counts.sent).toBe(107);
+    expect(rows({}, { received: false, status: sent }).received).toMatchObject({ off: true, counts: { sent: 107 } });
   });
 
   it("says when a known send time is, in Vancouver", () => {
-    expect(rows().event_reminder.idle).toBe("Scheduled for Jan 14");
+    expect(rows().event_reminder).toMatchObject({ off: false, when: "1 day before the event", idle: "Scheduled for Jan 14" });
     expect(rows({ reminder_schedule: "2h" }).event_reminder.idle).toBe("Scheduled for Jan 15");
     expect(rows({ reminder_schedule: "both" }).event_reminder.idle).toBe("Scheduled for Jan 14");
     // The day-before time has passed; the 2-hour one hasn't.
@@ -67,7 +66,7 @@ describe("eventEmailGroups", () => {
   });
 
   it("schedules nothing that won't send", () => {
-    expect(rows({ reminder_schedule: "off" }).event_reminder.idle).toBeNull();
+    expect(rows({ reminder_schedule: "off" }).event_reminder).toMatchObject({ off: true, when: "Before the event starts", idle: "None yet" });
     expect(rows({ status: "draft" }).event_reminder.idle).toBe("None yet");
     expect(rows({}, { studentEvents: false }).event_reminder.idle).toBe("None yet");
     expect(rows({ canceled_at: "2026-12-20T00:00:00Z" }).event_reminder.idle).toBe("None sent");

@@ -160,6 +160,12 @@ export interface RecordFrameProps {
    * routes leave it unset.
    */
   onClose?: () => void;
+  /**
+   * Whether the panel morphs into its record's full page. Pass false inside a
+   * `RecordPage` (a list in an event manager's tab): the page is already the
+   * morph's other half, and only one of each may be mounted.
+   */
+  morph?: boolean;
   /** The record route: a `RecordView`, or its loading or not-found state. */
   children: React.ReactNode;
 }
@@ -183,7 +189,7 @@ export interface RecordFrameProps {
  * (close, a link anywhere on the page, reload) asks "Discard changes?" first.
  * Browser Back can't be held back.
  */
-export function RecordFrame({ listHref, open: openProp, onClose, children }: RecordFrameProps) {
+export function RecordFrame({ listHref, open: openProp, onClose, morph = true, children }: RecordFrameProps) {
   const router = useRouter();
   const pathname = usePathname();
   const list = pathOf(listHref);
@@ -265,7 +271,7 @@ export function RecordFrame({ listHref, open: openProp, onClose, children }: Rec
     >
       {/* The panel's half of the expand/collapse morph. Opening, closing and
           swapping records don't animate it: they keep the drawer's own slide. */}
-      <ViewTransition name={RECORD_PANEL} share={MORPH} default="none">
+      <ViewTransition name={morph ? RECORD_PANEL : undefined} share={MORPH} default="none">
         <SidePeekDrawerContent
           ref={setPanel}
           aria-describedby={undefined}
@@ -375,9 +381,7 @@ export function RecordPage({ className, children, ...topBar }: RecordPageProps) 
 
 // --- View -------------------------------------------------------------------
 
-const RecordViewContext = React.createContext<{ editing: boolean }>({ editing: false });
-
-export interface RecordViewProps {
+export interface RecordPanelProps {
   /** The record's name. The drawer focuses it on open. */
   title: React.ReactNode;
   /** Beside the title: a verified icon, pronouns. */
@@ -392,7 +396,7 @@ export interface RecordViewProps {
   media?: React.ReactNode;
   /** Under the subtitle: status Badges. */
   status?: React.ReactNode;
-  /** Top bar buttons ("Edit user", "Edit event"). Hidden while editing, when the footer takes over. */
+  /** Top bar buttons ("Edit user", "Edit event"). */
   actions?: React.ReactNode;
   /**
    * The record's full page (an event's manager). Shows an expand button
@@ -401,14 +405,82 @@ export interface RecordViewProps {
    * passes `useRecordMorphTypes("expand")` as its `transitionTypes`.
    */
   fullPageHref?: string;
+  /** Unsaved changes: leaving asks first. */
+  dirty?: boolean;
+  /** Pinned below the content: the record's Save. */
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+/**
+ * The surrounding `RecordFrame`'s drawer filled in: top bar, identity, the
+ * content under it and a pinned footer. `RecordView` adds the Details and
+ * History tabs; use this alone for a record without them (an event's email).
+ */
+export function RecordPanel({
+  title,
+  titleAdornment,
+  subtitle,
+  media,
+  status,
+  actions,
+  fullPageHref,
+  dirty = false,
+  footer,
+  children,
+}: RecordPanelProps) {
+  const { setDirty } = useRecordFrame();
+  const expandTypes = useRecordMorphTypes("expand");
+  const titleRef = React.useRef<HTMLHeadingElement>(null);
+
+  React.useEffect(() => {
+    setDirty(dirty);
+  }, [dirty, setDirty]);
+  React.useEffect(() => () => setDirty(false), [setDirty]);
+
+  // A drawer that first showed a loading state focused that state's title,
+  // which is gone now. Take focus over unless the person has moved it (to the
+  // list, say, by clicking another row).
+  React.useEffect(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body) titleRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <>
+      <SidePeekDrawerHeader fullPageHref={fullPageHref} fullPageTransitionTypes={expandTypes} actions={actions} />
+      <SidePeekDrawerBody className="flex flex-col gap-8">
+        <div className="flex min-w-0 items-start gap-4 sm:gap-5">
+          {media ? <div className="shrink-0">{media}</div> : null}
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <SidePeekDrawerTitle ref={titleRef} className="min-w-0 break-words">
+                {title}
+              </SidePeekDrawerTitle>
+              {titleAdornment}
+            </div>
+            {subtitle ? <p className="text-small text-muted-foreground">{subtitle}</p> : null}
+            {status ? <div className="flex flex-wrap items-center gap-2 pt-1">{status}</div> : null}
+          </div>
+        </div>
+        {children}
+      </SidePeekDrawerBody>
+      {footer ? <SidePeekDrawerFooter className="flex-wrap items-center">{footer}</SidePeekDrawerFooter> : null}
+    </>
+  );
+}
+
+const RecordViewContext = React.createContext<{ editing: boolean }>({ editing: false });
+
+export interface RecordViewProps extends Omit<RecordPanelProps, "footer" | "children"> {
+  /** Top bar buttons ("Edit user", "Edit event"). Hidden while editing, when the footer takes over. */
+  actions?: React.ReactNode;
   /** The Details tab: `RecordSection`s. */
   details: React.ReactNode;
   /** The History tab. Defaults to an empty state. */
   history?: React.ReactNode;
   /** Shows the controls in `RecordField`s and the Cancel / Save changes footer. */
   editing?: boolean;
-  /** Unsaved changes: leaving asks first. */
-  dirty?: boolean;
   /** Save in flight: Save shows a spinner, Cancel is disabled. */
   saving?: boolean;
   /** Why the last save failed, announced and shown beside the footer buttons. */
@@ -430,27 +502,18 @@ export interface RecordViewProps {
  * `form` attribute.
  */
 export function RecordView({
-  title,
-  titleAdornment,
-  subtitle,
-  media,
-  status,
   actions,
-  fullPageHref,
   details,
   history,
   editing = false,
-  dirty = false,
   saving = false,
   error,
   onCancel,
   onSave,
   saveLabel = "Save changes",
+  ...panel
 }: RecordViewProps) {
-  const { setDirty } = useRecordFrame();
-  const expandTypes = useRecordMorphTypes("expand");
   const formId = React.useId();
-  const titleRef = React.useRef<HTMLHeadingElement>(null);
   const [tab, setTab] = React.useState("details");
   const [wasEditing, setWasEditing] = React.useState(editing);
   if (editing !== wasEditing) {
@@ -458,37 +521,6 @@ export function RecordView({
     // Starting to edit shows the fields being edited.
     if (editing) setTab("details");
   }
-
-  React.useEffect(() => {
-    setDirty(dirty);
-  }, [dirty, setDirty]);
-  React.useEffect(() => () => setDirty(false), [setDirty]);
-
-  // A drawer that first showed a loading state focused that state's title,
-  // which is gone now. Take focus over unless the person has moved it (to the
-  // list, say, by clicking another row).
-  React.useEffect(() => {
-    const active = document.activeElement;
-    if (!active || active === document.body) titleRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  const showActions = !editing && actions;
-
-  const identity = (
-    <div className="flex min-w-0 items-start gap-4 sm:gap-5">
-      {media ? <div className="shrink-0">{media}</div> : null}
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <SidePeekDrawerTitle ref={titleRef} className="min-w-0 break-words">
-            {title}
-          </SidePeekDrawerTitle>
-          {titleAdornment}
-        </div>
-        {subtitle ? <p className="text-small text-muted-foreground">{subtitle}</p> : null}
-        {status ? <div className="flex flex-wrap items-center gap-2 pt-1">{status}</div> : null}
-      </div>
-    </div>
-  );
 
   const tabs = (
     <form
@@ -523,20 +555,17 @@ export function RecordView({
 
   return (
     <RecordViewContext.Provider value={{ editing }}>
-      <SidePeekDrawerHeader
-        fullPageHref={fullPageHref}
-        fullPageTransitionTypes={expandTypes}
-        actions={showActions ? actions : undefined}
-      />
-      <SidePeekDrawerBody className="flex flex-col gap-8">
-        {identity}
+      <RecordPanel
+        {...panel}
+        actions={editing ? undefined : actions}
+        footer={
+          editing ? (
+            <RecordFooter formId={formId} saving={saving} error={error} onCancel={onCancel} saveLabel={saveLabel} />
+          ) : null
+        }
+      >
         {tabs}
-      </SidePeekDrawerBody>
-      {editing ? (
-        <SidePeekDrawerFooter className="flex-wrap items-center">
-          <RecordFooter formId={formId} saving={saving} error={error} onCancel={onCancel} saveLabel={saveLabel} />
-        </SidePeekDrawerFooter>
-      ) : null}
+      </RecordPanel>
     </RecordViewContext.Provider>
   );
 }
@@ -747,9 +776,10 @@ export function RecordDrawerSkeleton({ label = "Loading record" }: { label?: str
 
 /**
  * A record that doesn't exist (deleted, or a bad link), in the drawer over
- * its list. `noun` is lowercase: "user".
+ * its list. `noun` is lowercase: "user". `description` replaces the usual
+ * reason for a record that can't have been deleted.
  */
-export function RecordNotFound({ noun }: { noun: string }) {
+export function RecordNotFound({ noun, description }: { noun: string; description?: string }) {
   const title = `${noun.charAt(0).toUpperCase()}${noun.slice(1)} not found`;
   return (
     <>
@@ -761,7 +791,7 @@ export function RecordNotFound({ noun }: { noun: string }) {
           </div>
           <SidePeekDrawerTitle className="text-subheading">{title}</SidePeekDrawerTitle>
           <p className="mt-1.5 max-w-sm text-small text-muted-foreground">
-            This {noun} may have been deleted, or the link may be wrong.
+            {description ?? `This ${noun} may have been deleted, or the link may be wrong.`}
           </p>
         </div>
       </SidePeekDrawerBody>
