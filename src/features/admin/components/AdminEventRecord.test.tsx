@@ -88,6 +88,7 @@ function renderRecord(props: Partial<AdminEventRecordProps> = {}) {
         event={event()}
         membershipTypes={[]}
         seats={{ tickets: 10, heldOffers: 0, seatsLeft: 30 }}
+        release={{ released: true, releaseAt: null }}
         checkedIn={2}
         applications={counts}
         now="2026-11-05T20:00:00.000Z"
@@ -114,6 +115,19 @@ afterEach(() => {
 });
 
 describe("AdminEventRecord overview", () => {
+  it.each([
+    ["with a date", { released: false, releaseAt: "2026-12-31T15:00:00Z" }],
+    ["without a date", { released: false, releaseAt: null }],
+  ])("says held offers are not released until decisions are, %s", (_, release) => {
+    const props = { event: event({ requires_application: true }), seats: { tickets: 10, heldOffers: 4, seatsLeft: 26 } };
+    renderRecord({ ...props, release });
+    expect(screen.getByText("Offers not released").nextElementSibling?.textContent).toBe("4");
+    expect(screen.queryByText("Offers out")).toBeNull();
+    cleanup();
+    renderRecord(props);
+    expect(screen.getByText("Offers out").nextElementSibling?.textContent).toBe("4");
+  });
+
   it("shows the event, its state and who's coming", () => {
     renderRecord();
 
@@ -126,7 +140,7 @@ describe("AdminEventRecord overview", () => {
     expect(registrations.textContent).toContain("10 / 40");
     expect(within(registrations).getByText("30 spots left")).toBeTruthy();
     expect(within(registrations).getByText("Checked in").nextElementSibling?.textContent).toBe("2");
-    // The one card replaces the separate stat cards.
+    // Not the separate stat cards it replaced.
     expect(document.querySelector("[data-slot='stat-card']")).toBeNull();
     expect(screen.queryByRole("group", { name: "Registered" })).toBeNull();
     expect(screen.queryByRole("group", { name: "Seats left" })).toBeNull();
@@ -185,7 +199,7 @@ describe("AdminEventRecord overview", () => {
     renderRecord({ event: event({ requires_application: true }) });
 
     const applications = screen.getByRole("group", { name: "Applications" });
-    expect(within(applications).getByRole("link", { name: "4 in total" })).toBeTruthy();
+    expect(within(applications).getByRole("link", { name: "4 applications in total" })).toBeTruthy();
     expect(within(applications).getByRole("link", { name: "3 to review" })).toBeTruthy();
     expect(within(applications).getByRole("link", { name: "1 accepted" })).toBeTruthy();
     const review = screen.getByRole("link", { name: /^Review applications/ });

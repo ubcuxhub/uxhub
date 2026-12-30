@@ -80,9 +80,10 @@ it("authorizes before any fetch and resolves a slug to the Overview's own path",
 });
 
 it("passes registrations newest first and counts each checked-in holder once", async () => {
+  mocks.seats.mockResolvedValue(new Map([["event-id", { tickets: 2, heldOffers: 0, seatsLeft: 38 }]]));
   const result = await page();
   expect(result.props).toMatchObject({
-    seats: { tickets: 2, heldOffers: 1, seatsLeft: 37 },
+    seats: { tickets: 2, heldOffers: 0, seatsLeft: 38 },
     checkedIn: 1,
     registrations: [
       { id: "t2", name: "Ada Lovelace" },
@@ -95,6 +96,14 @@ it("passes registrations newest first and counts each checked-in holder once", a
   expect(mocks.applications).not.toHaveBeenCalled();
   expect(mocks.settings).not.toHaveBeenCalled();
   expect(mocks.lifecycle).not.toHaveBeenCalled();
+});
+
+it("passes whether decisions are released, for offers left on an event that stopped taking applications too", async () => {
+  const releaseAt = "2099-12-31T15:00:00Z";
+  mocks.settings.mockResolvedValue({ decisions_release_at: releaseAt });
+  expect((await page()).props.release).toEqual({ released: false, releaseAt });
+  mocks.settings.mockResolvedValue({ decisions_release_at: null });
+  expect((await page()).props.release).toEqual({ released: true, releaseAt: null });
 });
 
 it("reads review counts for an application event and paid tickets for a canceled one", async () => {

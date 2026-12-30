@@ -52,6 +52,7 @@ function renderOverview(props: Partial<EventOverviewProps> = {}) {
       event={event}
       membershipTypes={[]}
       seats={{ tickets: 12, heldOffers: 2, seatsLeft: 26 }}
+      release={{ released: true, releaseAt: null }}
       checkedIn={3}
       applications={{ submitted: 4, accepted: 6, waitlisted: 2, rejected: 3, total: 15 }}
       registrations={[
@@ -117,9 +118,21 @@ describe("EventOverview", () => {
     expect(card.textContent).toContain("12 / 40");
     expect(within(card).getByText("26 spots left")).toBeTruthy();
     expect(within(card).getByText("Checked in")).toBeTruthy();
-    const applications = within(card).getByRole("group", { name: "Applications" });
-    expect(within(applications).getByRole("link", { name: "15 in total" })).toBeTruthy();
+    const applications = screen.getByRole("group", { name: "Applications" });
+    expect(within(applications).getByRole("link", { name: "15 applications in total" })).toBeTruthy();
     expect(within(applications).getByRole("link", { name: "6 accepted" })).toBeTruthy();
+  });
+
+  it.each([
+    ["with a date", { released: false, releaseAt: "2026-12-31T15:00:00Z" }],
+    ["without a date", { released: false, releaseAt: null }],
+  ])("says held offers are not released until decisions are, %s", (_, release) => {
+    renderOverview({ release });
+    expect(screen.getByText("Offers not released").nextElementSibling?.textContent).toBe("2");
+    expect(screen.queryByText("Offers out")).toBeNull();
+    cleanup();
+    renderOverview();
+    expect(screen.getByText("Offers out").nextElementSibling?.textContent).toBe("2");
   });
 
   it("leaves applications out of the numbers for an open-registration event", () => {

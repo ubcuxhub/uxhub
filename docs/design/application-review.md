@@ -157,8 +157,9 @@ review URL can also be pasted to another exec ("can you look at this one?").
 - The event manager's Applications tab: its header names the event and holds
   Back to Manage Events. Title "Applications", subtitle with the close date
   and event date. The application page shows inside the same tab.
-- Three `StatCard`s: To review (submitted), Offers out (accepted, no ticket),
-  Seats filled (rate of capacity). Accepting is a capacity decision; this
+- Three `StatCard`s: To review (submitted), Offers out (accepted, no ticket;
+  "Accepted" with "Not released yet · Dec 31, 8:00 AM" under it until decisions
+  are released), Seats filled (rate of capacity). Accepting is a capacity decision; this
   puts the number in front of the reviewer.
 - `TableToolbar`: search (name or email); Sort and filter panel with Sort by
   (Oldest first default, Newest first, Name A to Z, Fewest notes first) and a

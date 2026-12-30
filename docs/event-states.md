@@ -359,7 +359,10 @@ does and returns why it refused instead of failing:
   offer is registered), `NOT_ALLOWED` (a move the table forbids after release).
 
 The review list's "Seats held X of N" card counts tickets and offers out
-(`event_seat_counts`).
+(`event_seat_counts`). Until decisions are released, admin screens call those
+offers "accepted (not released)", or "Offers not released" on the registrations
+card; the numbers don't change
+(`src/features/admin/lib/offer-wording.ts`).
 
 ### Decision release
 

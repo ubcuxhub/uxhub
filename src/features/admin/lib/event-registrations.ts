@@ -26,7 +26,7 @@ export function countCheckedInTickets(
 
 /**
  * The review chips an application with status `accepted` lands on: an open
- * offer, a ticket (Going), or a lapsed offer. The Registrations card's
+ * offer, a ticket (Going), or a lapsed offer. The Applications card's
  * Accepted row counts them all, and links to the three together.
  */
 export const ACCEPTED_REVIEW_STATES: readonly ApplicationReviewState[] = [

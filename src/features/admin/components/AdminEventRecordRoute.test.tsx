@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   fetchEventById: vi.fn(),
   fetchEventSeatCounts: vi.fn(),
   fetchEventApplicationStatusCounts: vi.fn(),
+  fetchEventApplicationSettings: vi.fn(),
   fetchCheckInStatuses: vi.fn(),
   fetchEventBySlug: vi.fn(),
   notFound: vi.fn(() => {
@@ -40,6 +41,9 @@ vi.mock("@/lib/supabase-helpers/check-ins", () => ({
 }));
 vi.mock("@/lib/supabase-helpers/event-applications", () => ({
   fetchEventApplicationStatusCounts: mocks.fetchEventApplicationStatusCounts,
+}));
+vi.mock("@/lib/supabase-helpers/event-application-settings", () => ({
+  fetchEventApplicationSettings: mocks.fetchEventApplicationSettings,
 }));
 // The client halves only need to be identifiable here.
 vi.mock("@/features/admin/components/AdminEventRecord", () => ({
@@ -88,6 +92,7 @@ beforeEach(() => {
       ["t2_s1", null],
     ])
   );
+  mocks.fetchEventApplicationSettings.mockResolvedValue(null);
   mocks.fetchEventBySlug.mockResolvedValue(null);
 });
 
@@ -110,6 +115,13 @@ describe("AdminEventRecordRoute", () => {
     mocks.fetchEventById.mockResolvedValue(event({ requires_application: true }));
 
     expect((await route(EVENT_ID)).props.applications).toEqual(counts);
+  });
+
+  it("passes whether decisions are released", async () => {
+    expect((await route(EVENT_ID)).props.release).toEqual({ released: true, releaseAt: null });
+    const releaseAt = "2099-12-31T15:00:00Z";
+    mocks.fetchEventApplicationSettings.mockResolvedValue({ decisions_release_at: releaseAt });
+    expect((await route(EVENT_ID)).props.release).toEqual({ released: false, releaseAt });
   });
 
   it("stops at the guard for someone who isn't an admin", async () => {

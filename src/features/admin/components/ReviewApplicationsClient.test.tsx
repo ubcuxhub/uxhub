@@ -56,6 +56,7 @@ function renderList(applications = items) {
       eventName="UXathon"
       subtitle="Applications closed Nov 3"
       capacity={60}
+      release={{ released: true, releaseAt: null }}
       applications={applications}
     />,
   );
@@ -190,12 +191,35 @@ describe("ReviewApplicationsClient", () => {
         eventName="UXathon"
         capacity={60}
         seats={{ tickets: 40, heldOffers: 12 }}
+        release={{ released: true, releaseAt: null }}
         applications={items}
       />,
     );
     const card = screen.getByRole("group", { name: "Seats held" });
     expect(card.textContent).toContain("52 / 60 seats");
     expect(within(card).getByText("40 going, 12 offers out")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Offers out" }).textContent).toBe("Offers out1");
+  });
+
+  it.each([
+    ["2026-12-31T15:00:00Z", "Not released yet · Dec 31, 8:00 AM"],
+    [null, "Not released yet"],
+  ])("calls offers accepted until decisions are released (%s)", (releaseAt, detail) => {
+    render(
+      <ReviewApplicationsClient
+        eventId="e1"
+        eventName="UXathon"
+        capacity={60}
+        seats={{ tickets: 0, heldOffers: 42 }}
+        release={{ released: false, releaseAt }}
+        applications={items}
+      />,
+    );
+    expect(screen.queryByRole("group", { name: "Offers out" })).toBeNull();
+    expect(within(screen.getByRole("group", { name: "Accepted" })).getByText(detail)).toBeTruthy();
+    const held = screen.getByRole("group", { name: "Seats held" });
+    expect(held.textContent).toContain("42 / 60 seats");
+    expect(within(held).getByText("0 going, 42 accepted (not released)")).toBeTruthy();
   });
 
   it("says so when nobody has applied", () => {
