@@ -228,7 +228,7 @@ function ReminderTimes({ times, missed, disabled, onChange }: {
   return (
     <Field role="group" aria-labelledby={`${uid}-label`} data-invalid={times.length === 0 || undefined}>
       <p id={`${uid}-label`} className="text-body-medium">When to send</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3">
         {EVENT_REMINDER_KINDS.map((kind) => (
           <div key={kind} className="flex items-center gap-3">
             <Checkbox

@@ -73,8 +73,10 @@ function reminderWords(kind: EventReminderKind, eventName: string, startsAt: str
       const day = startsAt && pacificDate(now.toISOString()) === pacificDate(startsAt) ? "today" : "tomorrow";
       return { title: `See you ${day} at ${eventName}`, intro: `a quick reminder that ${eventName} is ${day}` };
     }
-    case "2h":
-      return { title: `${eventName} starts soon`, intro: `${eventName} starts in about two hours` };
+    case "2h": {
+      const late = startsAt !== null && Date.parse(startsAt) - now.getTime() < 90 * 60_000;
+      return { title: `${eventName} starts soon`, intro: `${eventName} starts ${late ? "soon" : "in about two hours"}` };
+    }
   }
 }
 

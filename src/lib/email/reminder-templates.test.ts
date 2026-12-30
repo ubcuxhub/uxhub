@@ -104,10 +104,13 @@ describe("renderEventReminderEmail", () => {
   });
 
   it("says the event starts soon two hours before", () => {
-    const { subject, html } = renderEventReminderEmail({ ...base, kind: "2h" });
+    const sentAt = (now: string) => renderEventReminderEmail({ ...base, kind: "2h", now: new Date(now) });
+    const { subject, html } = sentAt("2026-11-27T23:00:00Z");
     expect(subject).toBe("Design Jam starts soon");
     expect(html).toContain("Hi Priya, Design Jam starts in about two hours.");
     expect(buttons(html)).toBe(1);
+    // Held back until 20 minutes before.
+    expect(sentAt("2026-11-28T00:40:00Z").html).toContain("Hi Priya, Design Jam starts soon.");
   });
 
   it("greets without a name and skips missing details", () => {
