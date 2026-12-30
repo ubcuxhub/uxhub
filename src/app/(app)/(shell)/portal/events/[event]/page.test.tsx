@@ -73,7 +73,6 @@ beforeEach(() => {
   fixtures.fetchTicket.mockResolvedValue(fixtures.ticket);
   fixtures.termEndsAt = null;
   fixtures.user.membership_expires_at = "2099-01-01T00:00:00Z";
-  fixtures.event.pricing_policy = "figma";
   fixtures.event.status = "active";
   fixtures.event.regular_price = 20;
   fixtures.flags.studentEvents = true;
@@ -161,15 +160,13 @@ it.each([
 });
 
 it.each([
-  ["active membership", "2099-01-01T00:00:00Z", null, "figma", false],
-  ["personal expiry", "2000-01-01T00:00:00Z", null, "figma", true],
-  ["club term expiry", "2099-01-01T00:00:00Z", "2000-01-01T00:00:00Z", "figma", true],
-  ["legacy pricing", "2000-01-01T00:00:00Z", null, "legacy", false],
-] as const)("matches checkout pricing for %s", async (_label, expiry, termEndsAt, policy, pays) => {
+  ["active membership", "2099-01-01T00:00:00Z", null, false],
+  ["personal expiry", "2000-01-01T00:00:00Z", null, true],
+  ["club term expiry", "2099-01-01T00:00:00Z", "2000-01-01T00:00:00Z", true],
+] as const)("matches checkout pricing for %s", async (_label, expiry, termEndsAt, pays) => {
   fixtures.state = { kind: "app-accepted", offerExpiresAt: null };
   fixtures.user.membership_expires_at = expiry;
   fixtures.termEndsAt = termEndsAt;
-  fixtures.event.pricing_policy = policy;
   await renderPage();
   expect(Boolean(screen.queryByText("CA$20.00 for non-members"))).toBe(pays);
 });

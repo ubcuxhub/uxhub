@@ -37,10 +37,8 @@ export function workingDocumentSaveInput(event: EventRow, schedule: EventSchedul
       max_capacity: s.max_capacity ? Number(s.max_capacity) : null,
       configured_marketing_mode: s.marketing_mode, configured_marketing_url: s.marketing_url || null,
       configured_slug: s.page_slug, configured_slug_edited: s.slug_edited, is_featured: s.is_featured,
-      ...(s.pricing_mode === "legacy" ? { regular_price: s.regular_price ? Number(s.regular_price) : null, member_price: s.member_price ? Number(s.member_price) : null } : {
-        configured_pricing_mode: s.pricing_mode, configured_price: s.pricing_mode === "free" ? 0 : s.pricing_amount ? Number(s.pricing_amount) : null,
-        tier_prices: tierPricesInput(s),
-      }),
+      configured_pricing_mode: s.pricing_mode, configured_price: s.pricing_mode === "free" ? 0 : s.pricing_amount ? Number(s.pricing_amount) : null,
+      tier_prices: tierPricesInput(s),
       location_building: s.location_building || null, location_room: s.location_room || null, location_address_url: s.location_address_url || null,
       ...schedule,
     },

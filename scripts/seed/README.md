@@ -167,7 +167,7 @@ first. Local only (`TargetPolicy.workingDrafts`). The slugs are pruned with the
 events, and `lib/working-drafts.test.ts` holds the documents to the builder's
 own defaults and parser.
 
-Every event uses operational Free/Paid settings (`pricing_policy = figma`):
+Every event uses operational Free/Paid settings:
 active members are free; non-members and lapsed members pay the configured CAD
 price. Free purchases have no Square payment/customer ID. Short overviews are
 at most 50 characters, with the full prose retained as the long overview.

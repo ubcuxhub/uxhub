@@ -197,6 +197,9 @@ describe("admin ticket actions", () => {
       .eq("id", ticketId)
       .single();
     if (ticketError) throw ticketError;
+    // A purchase must match its event's price.
+    const priced = await db.from("events").update({ configured_pricing_mode: purchase.amount_cents ? "paid" : "free", configured_price: purchase.amount_cents / 100 }).eq("id", ticket.event_id);
+    if (priced.error) throw priced.error;
     const { data, error } = await db
       .from("purchases")
       .insert({

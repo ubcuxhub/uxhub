@@ -51,6 +51,6 @@ describe("seed conversion with real pricing and durable question guards", () => 
     if (tickets.error) throw tickets.error;
     await expect(prepareLegacySeedPricing(db, [seed], [fixture], options)).rejects.toThrow("non-fixture");
     expect((await db.from("event_tickets").select("id").eq("event_id", event.id)).data).toHaveLength(2);
-    expect((await db.from("events").select("pricing_policy").eq("id", event.id).single()).data?.pricing_policy).toBe("legacy");
+    expect((await db.from("events").select("configured_price").eq("id", event.id).single()).data?.configured_price).toBe(event.configured_price);
   }));
 });

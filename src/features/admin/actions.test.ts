@@ -363,7 +363,7 @@ describe("discardUnusedEventImageAction: the reference check", () => {
 const saveInput = {
   expectedRevision: 0,
   expectedImageUrl: null,
-  event: { name: "Design Sprint", short_description: "Overview", description: "Long overview", slug: "design-sprint", starts_at: "2099-08-01T18:00:00Z", ends_at: "2099-08-01T19:00:00Z", max_capacity: 10 },
+  event: { name: "Design Sprint", short_description: "Overview", description: "Long overview", slug: "design-sprint", starts_at: "2099-08-01T18:00:00Z", ends_at: "2099-08-01T19:00:00Z", max_capacity: 10, configured_pricing_mode: "free", configured_price: 0 },
   checkInSessions: [],
   mentorIds: [],
   sponsorIds: [],

@@ -97,7 +97,7 @@ describe("legacy browser draft recovery", () => {
     await act(async () => { await Promise.resolve(); });
     expect(result.current.formState.name).toBe("Recovered draft");
     expect(result.current.formState.description).toBe("Old overview");
-    expect(result.current.formState).toMatchObject({ pricing_mode: "legacy", regular_price: "12.50", member_price: "5", page_slug: "recovered-draft" });
+    expect(result.current.formState).toMatchObject({ pricing_mode: "paid", pricing_amount: "12.50", page_slug: "recovered-draft" });
     expect(result.current.hasUnsavedChanges).toBe(true);
     // Incomplete recovered work cannot be saved; the browser copy stays.
     await act(async () => { expect(await result.current.handleSaveDraft()).toBe(false); });
@@ -176,7 +176,7 @@ const event = {
 const draftEvent = { ...event, publish_at: null } as EventRow;
 const completeState = {
   ...defaultFormState, name: "Design Sprint", short_description: "A day of design", description: "Overview",
-  description_rich: plainDescription("Overview"), pricing_mode: "legacy" as const, max_capacity: "10",
+  description_rich: plainDescription("Overview"), pricing_mode: "free" as const, max_capacity: "10",
   date_location: { automatic: true, audience: "everyone" as const, location: { ...emptyLocation(), building: "Nest", address: "6133 University Blvd" }, dates: [{ key: "one", session_id: null, date: "2099-08-01", start: "09:00", end: "17:00", label: "Opening", location: null }] },
   starts_at: "2099-08-01T09:00", ends_at: "2099-08-01T17:00",
 };
@@ -273,12 +273,12 @@ describe("event form publishing schedule", () => {
     // names, so this is exactly what a save can change.
     expect(Object.keys(payload).sort()).toEqual([
       "agenda_enabled",
-      "configured_marketing_mode", "configured_marketing_url", "configured_slug", "configured_slug_edited", "created_at", "description", "description_rich", "ends_at", "event_colour", "event_type", "header_colour", "header_image_url", "image_url", "is_featured",
+      "configured_marketing_mode", "configured_marketing_url", "configured_price", "configured_pricing_mode", "configured_slug", "configured_slug_edited", "created_at", "description", "description_rich", "ends_at", "event_colour", "event_type", "header_colour", "header_image_url", "image_url", "is_featured",
       "location_address_url", "location_building", "location_room",
       "max_capacity", "max_team_size", "mentors_enabled", "min_team_size", "name", "publish_at",
       "registration_closes_at", "registration_opens_at",
       "requires_application", "short_description", "sponsors_enabled",
-      "starts_at", "status", "team_deadline", "teams_enabled",
+      "starts_at", "status", "team_deadline", "teams_enabled", "tier_prices",
     ]);
   });
 });
@@ -381,7 +381,7 @@ describe("event configuration editing", () => {
   });
   it("does not reset source-event settings when resuming an older working document", () => {
     const source = { ...event, slug: "original-url", marketing_url: "https://existing.example.com", is_featured: true };
-    const { result } = renderHook(() => useEventForm({ eventId: event.id, initialEvent: source, initialDraft: { id: "old-draft", revision: 1, document: { version: 1, formState: { ...defaultFormState, name: "Old document name", pricing_mode: "legacy", configuration_initialized: false }, checkInEvents: [], mentors: [], sponsors: [], applicationTemplate: [] } } }));
+    const { result } = renderHook(() => useEventForm({ eventId: event.id, initialEvent: source, initialDraft: { id: "old-draft", revision: 1, document: { version: 1, formState: { ...defaultFormState, name: "Old document name", pricing_mode: "paid", configuration_initialized: false }, checkInEvents: [], mentors: [], sponsors: [], applicationTemplate: [] } } }));
     expect(result.current.formState).toMatchObject({ name: "Old document name", page_slug: "original-url", marketing_mode: "external", marketing_url: "https://existing.example.com", is_featured: true });
   });
   it("keeps a saved automatic URL following the name after reloading an event", () => {
@@ -427,9 +427,9 @@ describe("event configuration editing", () => {
     expect(checkEventPriceChangeAction).toHaveBeenCalledTimes(3);
     expect(saveAdminEventAction).not.toHaveBeenCalled();
   });
-  it("hydrates saved configuration and preserves both legacy effective amounts", () => {
-    const { result } = renderHook(() => useEventForm({ eventId: event.id, initialEvent: { ...event, slug: "original", regular_price: 20, member_price: 5, configured_pricing_mode: "paid", configured_price: 12.5, configured_marketing_mode: "external", configured_marketing_url: "https://devpost.com/design", configured_slug: "saved-url", is_featured: true } }));
-    expect(result.current.formState).toMatchObject({ pricing_mode: "paid", pricing_amount: "12.5", regular_price: "20", member_price: "5", marketing_mode: "external", marketing_url: "https://devpost.com/design", page_slug: "saved-url", is_featured: true });
+  it("hydrates saved configuration", () => {
+    const { result } = renderHook(() => useEventForm({ eventId: event.id, initialEvent: { ...event, slug: "original", regular_price: 12.5, member_price: 0, configured_pricing_mode: "paid", configured_price: 12.5, configured_marketing_mode: "external", configured_marketing_url: "https://devpost.com/design", configured_slug: "saved-url", is_featured: true } }));
+    expect(result.current.formState).toMatchObject({ pricing_mode: "paid", pricing_amount: "12.5", marketing_mode: "external", marketing_url: "https://devpost.com/design", page_slug: "saved-url", is_featured: true });
   });
 });
 

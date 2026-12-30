@@ -23,7 +23,7 @@ describe("eventEndsAt and hasEventEnded", () => {
 });
 
 describe("eventPriceFor", () => {
-  const event = { pricing_policy: "figma", member_price: 0, regular_price: 20, tier_prices: {} } as const;
+  const event = { member_price: 0, regular_price: 20, tier_prices: {} } as const;
   const member = { membership_type_id: "tier", membership_expires_at: "2099-01-01T00:00:00Z" };
 
   it("gives an active member the member price", () => {
@@ -48,14 +48,6 @@ describe("eventPriceFor", () => {
     expect(eventPriceFor(event, { ...member, membership_expires_at: "2000-01-01T00:00:00Z" }, null))
       .toEqual({ amount: 20, isMember: false });
     expect(eventPriceFor(event, member, "2000-01-01T00:00:00Z")).toEqual({ amount: 20, isMember: false });
-  });
-
-  it("gives any tier the member price under legacy pricing", () => {
-    const legacy = { ...event, pricing_policy: "legacy" } as const;
-    expect(eventPriceFor(legacy, { ...member, membership_expires_at: "2000-01-01T00:00:00Z" }, null))
-      .toEqual({ amount: 0, isMember: true });
-    expect(eventPriceFor(legacy, { membership_type_id: null, membership_expires_at: null }, null))
-      .toEqual({ amount: 20, isMember: false });
   });
 
   it("leaves the amount empty until pricing is configured", () => {

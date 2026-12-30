@@ -4,6 +4,7 @@ import type { CheckInSessionDraft } from "@/features/admin/types";
 import { ResponseType, type ApplicationQuestionTemplate } from "@/features/events/types";
 import { defaultFormState, type EventFormState, type MentorDraft, type SponsorDraft } from "../components/event-form/event-form-schema";
 import { parseEventDescription, descriptionText } from "@/lib/event-description";
+import { pricingFromAmount } from "./event-configuration";
 import { shortOverviewTooLong } from "./event-overview";
 
 export interface EventWorkingDocument {
@@ -30,11 +31,11 @@ export function parseWorkingDocument(input: unknown): EventWorkingDocument {
   const document = input as EventWorkingDocument;
   if (document.version !== 1 || !document.formState || JSON.stringify(input).length > 500000) throw new Error("Invalid draft document.");
   const state = { ...defaultFormState, ...document.formState };
-  // Version-one documents predate configuration. Preserve both old amounts
-  // until staff deliberately select the new pricing policy.
-  if (!("pricing_mode" in document.formState)) {
-    state.pricing_mode = "legacy";
-    state.configuration_initialized = false;
+  // Older documents hold a price without the Free/Paid choice.
+  const saved = document.formState as { pricing_mode?: unknown; regular_price?: unknown };
+  if (saved.pricing_mode === undefined || saved.pricing_mode === "legacy") {
+    Object.assign(state, pricingFromAmount(typeof saved.regular_price === "string" ? saved.regular_price : ""));
+    if (saved.pricing_mode === undefined) state.configuration_initialized = false;
   }
   if (!("teams_enabled" in document.formState)) state.teams_configuration_initialized = false;
   if (!("agenda_enabled" in document.formState)) state.schedule_configuration_initialized = false;
@@ -50,7 +51,7 @@ export function parseWorkingDocument(input: unknown): EventWorkingDocument {
       if (!value || typeof value !== "object" || Array.isArray(value) || Object.values(value).some(price => typeof price !== "string")) throw new Error("Invalid draft prices.");
     } else if (typeof value !== typeof initial) throw new Error("Invalid draft field.");
   }
-  if (!["disabled", "hosted", "external"].includes(state.marketing_mode) || !["legacy", "free", "paid"].includes(state.pricing_mode)) throw new Error("Invalid draft configuration.");
+  if (!["disabled", "hosted", "external"].includes(state.marketing_mode) || !["free", "paid"].includes(state.pricing_mode)) throw new Error("Invalid draft configuration.");
   if (shortOverviewTooLong(state.short_description) || state.description.length > 3000) throw new Error("Overview exceeds its character limit.");
   if (state.description_rich && descriptionText(state.description_rich) !== state.description) throw new Error("Invalid long overview formatting.");
   for (const key of ["image_url", "header_image_url"] as const) {

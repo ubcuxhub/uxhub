@@ -51,8 +51,6 @@ export const BUILDER_DEFAULTS = {
   status: "draft",
   publish_at: "",
   event_type: "regular",
-  regular_price: "",
-  member_price: "",
   location_building: "",
   location_room: "",
   location_address_url: "",

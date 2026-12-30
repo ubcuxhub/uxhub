@@ -37,8 +37,8 @@ export function eventPresentation(event: EventRow): EventRow {
     short_description: s.short_description || null, description_rich: s.description_rich as EventRow["description_rich"],
     configured_marketing_mode: s.marketing_mode, configured_marketing_url: s.marketing_url || null,
     marketing_url: s.marketing_mode === "external" && safeContentUrl(s.marketing_url) ? s.marketing_url : null,
-    regular_price: s.pricing_mode === "free" ? 0 : amount(s.pricing_mode === "paid" ? s.pricing_amount : s.regular_price),
-    member_price: s.pricing_mode === "legacy" ? amount(s.member_price) : 0,
+    regular_price: s.pricing_mode === "free" ? 0 : amount(s.pricing_amount),
+    member_price: 0,
     // Only what the database would project from an unfinished form.
     tier_prices: s.pricing_mode === "paid" ? Object.fromEntries(Object.entries(s.tier_prices).filter(([, value]) => !priceError(s.pricing_amount) && !tierPriceError(value, s.pricing_amount)).map(([id, value]) => [id, Number(value)])) : {},
     location_type: location?.type ?? event.location_type,

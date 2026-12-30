@@ -28,7 +28,7 @@ const EVENT: EventRow = {
   configured_slug: null,
   configured_slug_edited: true,
   revision: 0,
-  pricing_policy: "legacy",
+  pricing_policy: "figma",
   first_published_at: null,
   agenda: null,
   agenda_enabled: false,

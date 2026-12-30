@@ -16,13 +16,12 @@ vi.mock("@/components/shared/CheckoutLayout", () => ({
 afterEach(() => { cleanup(); context.membershipTermEndsAt = null; });
 
 it.each([
-  ["figma", "2099-01-01", null, 0],
-  ["figma", "2000-01-01", null, 12.5],
-  ["figma", "2099-01-01", "2000-01-01", 12.5],
-  ["legacy", "2000-01-01", null, 5],
-] as const)("quotes %s pricing with expiry %s and term %s", (policy, expiry, term, expected) => {
+  ["2099-01-01", null, 0],
+  ["2000-01-01", null, 12.5],
+  ["2099-01-01", "2000-01-01", 12.5],
+] as const)("quotes the price with expiry %s and term %s", (expiry, term, expected) => {
   context.membershipTermEndsAt = term;
-  const event = { name: "Design Sprint", pricing_policy: policy, member_price: policy === "figma" ? 0 : 5, regular_price: 12.5 } as EventRow;
+  const event = { name: "Design Sprint", member_price: 0, regular_price: 12.5 } as EventRow;
   const user = { membership_type_id: "tier", membership_expires_at: expiry } as UserInfoRow;
   render(<EventCheckout disabledMessage={null} event={event} formattedDate={null} slug="sprint" user={user} />);
   expect(screen.getByRole("status").textContent).toBe(String(expected));
@@ -33,7 +32,7 @@ it.each([
   [7, true],
   [12.5, false],
 ] as const)("quotes a membership's own $%s, saying a member price applied only when it's lower: %s", (price, applied) => {
-  const event = { name: "UXathon", pricing_policy: "figma", member_price: 0, regular_price: 12.5, tier_prices: { tier: price } } as unknown as EventRow;
+  const event = { name: "UXathon", member_price: 0, regular_price: 12.5, tier_prices: { tier: price } } as unknown as EventRow;
   const user = { membership_type_id: "tier", membership_expires_at: "2099-01-01" } as UserInfoRow;
   render(<EventCheckout disabledMessage={null} event={event} formattedDate={null} slug="uxathon" user={user} />);
   expect(screen.getByRole("status").textContent).toBe(String(price));
@@ -45,7 +44,7 @@ it.each([
   ["free", 0, true],
   ["paid", 12.5, false],
 ] as const)("gives a %s draft the normal checkout, enabled only when free", (_label, regular, enabled) => {
-  const event = { name: "Draft Sprint", status: "draft", pricing_policy: "figma", member_price: 0, regular_price: regular } as EventRow;
+  const event = { name: "Draft Sprint", status: "draft", member_price: 0, regular_price: regular } as EventRow;
   const user = { membership_type_id: null, membership_expires_at: null } as UserInfoRow;
   render(<EventCheckout disabledMessage={null} event={event} formattedDate={null} slug="draft-sprint" user={user} />);
   expect(screen.getByRole("status").textContent).toBe(String(regular));
@@ -55,7 +54,7 @@ it.each([
 });
 
 it("keeps the route's own reason first on a draft", () => {
-  const event = { name: "Draft Sprint", status: "draft", pricing_policy: "figma", member_price: 0, regular_price: 0, requires_application: true } as EventRow;
+  const event = { name: "Draft Sprint", status: "draft", member_price: 0, regular_price: 0, requires_application: true } as EventRow;
   const user = { membership_type_id: null, membership_expires_at: null } as UserInfoRow;
   render(<EventCheckout disabledMessage="Apply first." event={event} formattedDate={null} slug="draft-sprint" user={user} />);
   expect((screen.getByRole("button", { name: "Checkout" }) as HTMLButtonElement).disabled).toBe(true);

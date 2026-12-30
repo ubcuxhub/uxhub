@@ -109,7 +109,7 @@ describe("abandoned purchases", () => {
   it("fails a pending purchase with no Square payment once it is old, and leaves the rest", () =>
     withFixtures(async (fixtures) => {
       const user = await member(fixtures);
-      const event = await fixtures.createEvent({ status: "active" });
+      const event = await fixtures.createEvent({ status: "active", regular_price: 20 });
       const old = new Date(Date.now() - 20 * minute).toISOString();
       const abandoned = await insertPurchase(fixtures, { user_id: user.id, kind: "event_ticket", event_id: event.id, status: "pending", created_at: old });
       const fresh = await insertPurchase(fixtures, { user_id: user.id, kind: "event_ticket", event_id: event.id, status: "pending" });
@@ -304,7 +304,7 @@ describe("webhook claims and payment order", () => {
   it("never moves a completed purchase back on an older payment.updated", () =>
     withFixtures(async (fixtures) => {
       const user = await member(fixtures);
-      const event = await fixtures.createEvent({ status: "active" });
+      const event = await fixtures.createEvent({ status: "active", regular_price: 20 });
       const paymentId = `payment-${randomUUID()}`;
       const purchase = await insertPurchase(fixtures, { user_id: user.id, kind: "event_ticket", event_id: event.id, status: "completed", square_payment_id: paymentId });
       await db.from("purchases").update({ fulfilled_at: new Date().toISOString() }).eq("id", purchase.id);
@@ -391,7 +391,7 @@ describe("tickets", () => {
 
   it("ends the applicant's offer when their ticket is voided or refunded in full", () =>
     withFixtures(async (fixtures) => {
-      const event = await fixtures.createEvent({ status: "active", requires_application: true });
+      const event = await fixtures.createEvent({ status: "active", requires_application: true, regular_price: 0 });
       const offerOf = async (user: UserInfoRow) => {
         const application = await db.from("event_applications").insert({ event_id: event.id, user_id: user.id }).select().single();
         if (application.error) throw application.error;
@@ -416,6 +416,8 @@ describe("tickets", () => {
 
       const refunded = (await fixtures.createUser()) as UserInfoRow;
       const refundedApplication = await offerOf(refunded);
+      const priced = await db.from("events").update({ configured_pricing_mode: "paid", configured_price: 10 }).eq("id", event.id);
+      expect(priced.error).toBeNull();
       const paid = await ticketWithPurchase(fixtures, event.id, refunded, "completed", 1000);
       const refund = await db.rpc("apply_event_purchase_refund", { p_purchase_id: paid.purchase.id, p_refunded_cents: 1000 });
       expect(refund.data?.[0]).toMatchObject({ ticket_removed: true });
