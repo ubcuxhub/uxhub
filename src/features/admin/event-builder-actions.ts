@@ -12,7 +12,7 @@ import { withoutEmailSettings } from "./lib/event-emails";
 import { shortOverviewTooLong } from "./lib/event-overview";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/guards";
-import { eventSlugError, eventSlugStem, priceError, suggestedEventSlug, uniqueEventSlug, websiteUrlError } from "./lib/event-configuration";
+import { eventSlugError, eventSlugStem, priceError, suggestedEventSlug, tierPriceError, uniqueEventSlug, websiteUrlError } from "./lib/event-configuration";
 import { createUniqueSlug, slugify } from "@/lib/slug";
 import { errorFields, log } from "@/lib/log";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -251,8 +251,16 @@ export async function saveAdminEventAction(
     input = { ...input, event: { ...input.event, configured_marketing_url: new URL(input.event.configured_marketing_url!).href } };
   }
   if (input.event.configured_pricing_mode != null) {
-    const error = priceError(String(input.event.configured_price ?? ""));
+    const price = String(input.event.configured_price ?? "");
+    const error = priceError(price);
     if (error) return { error };
+    // Each member price too; the database also checks that its membership exists.
+    if (input.event.configured_pricing_mode === "paid") {
+      for (const value of Object.values(input.event.tier_prices ?? {})) {
+        const error = tierPriceError(String(value ?? ""), price);
+        if (error) return { error };
+      }
+    }
   }
   const publicationProblem = publicationClosingProblem(input.event) ?? builderPublicationProblem(input);
   if (publicationProblem) return { error: publicationProblem };
@@ -319,6 +327,7 @@ export async function saveAdminEventAction(
     if (error.code === "23514" && /events_configured_/.test(error.message)) return { error: "Review the marketing destination and pricing before saving." };
     if (error.code === "23514" && /events_(min_team_size|max_team_size|team_size_range)_check/.test(error.message)) return { error: "Team sizes must be positive whole numbers with minimum no greater than maximum." };
     if (error.hint === "EVENT_CONTENT_INVALID") return { error: error.message };
+    if (error.hint === "EVENT_TIER_PRICES_INVALID") return { error: error.message };
     if (error.hint === "EVENT_SETTINGS_CONFLICT") return { error: error.message };
     throw error;
   }

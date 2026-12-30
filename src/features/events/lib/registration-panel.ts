@@ -78,7 +78,12 @@ export interface PanelContext {
   /** When the event ends: `ends_at`, or `starts_at` without one. */
   endsAt: string | null;
   /** What this student would pay, from the checkout's own rule. */
-  price: { amount: number; isMember: boolean };
+  price: {
+    amount: number;
+    isMember: boolean;
+    /** Their membership, when the event prices memberships apart. */
+    tierName?: string | null;
+  };
   /** The event's participant package link, if it has one the student may see. */
   participantPackageUrl: string | null;
   /** How far a draft application has got, for `app-draft`. */
@@ -117,9 +122,9 @@ const KEEP_AN_EYE_OUT =
   "Keep an eye out for upcoming events. We’d love to see you at the next one.";
 
 /** The price line before registering; nothing when it's free. */
-function priceLine({ amount, isMember }: PanelContext["price"]): string | undefined {
+function priceLine({ amount, isMember, tierName }: PanelContext["price"]): string | undefined {
   if (amount <= 0) return undefined;
-  return `CA${formatDollars(amount)} for ${isMember ? "members" : "non-members"}`;
+  return `CA${formatDollars(amount)} for ${isMember ? `${tierName ? `${tierName} ` : ""}members` : "non-members"}`;
 }
 
 export function getPanelSpec(state: EventState, context: PanelContext): PanelSpec {

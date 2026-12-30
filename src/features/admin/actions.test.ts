@@ -1111,6 +1111,8 @@ describe("event configuration server validation", () => {
     { configured_marketing_mode: "external", configured_marketing_url: null },
     { configured_pricing_mode: "paid", configured_price: -1 },
     { configured_pricing_mode: "paid", configured_price: 1.001 },
+    { configured_pricing_mode: "paid", configured_price: 10, tier_prices: { a: 10.5 } },
+    { configured_pricing_mode: "paid", configured_price: 10, tier_prices: { a: null } },
   ])("rejects invalid configuration before the mutation: %j", async fields => {
     await expect(saveAdminEventAction({ ...saveInput, event: { ...saveInput.event, ...fields } })).resolves.toEqual({ error: expect.any(String) });
     expect(adminRpc).not.toHaveBeenCalled();

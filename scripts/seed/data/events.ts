@@ -1632,6 +1632,7 @@ export function buildSeedEvents(now: Date): SeedEvent[] {
         configured_price: Number(seed.event.regular_price),
         pricing_policy: "figma",
         member_price: 0,
+        tier_prices: {},
       },
     };
     if (seed.event.slug === "design-sprint-upcoming") {

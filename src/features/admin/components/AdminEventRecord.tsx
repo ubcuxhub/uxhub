@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatEventDateTimeRange, formatTimestamp } from "@/lib/date";
+import type { PricedTier } from "@/features/events/lib/tier-prices";
 import type { EventRow } from "@/lib/supabase/models";
 import type { EventApplicationStatusCounts } from "@/lib/supabase-helpers/event-applications";
 import type { EventSeatCount } from "@/lib/supabase-helpers/event-tickets";
@@ -32,6 +33,8 @@ export interface AdminEventRecordProps {
   event: EventRow;
   /** Tickets, offers out, and the seats nobody holds (`null` without a capacity). */
   seats: EventSeatCount;
+  /** Every membership, to name the ones the event prices apart. */
+  membershipTypes: PricedTier[];
   /** Ticket holders checked in to at least one agenda item. */
   checkedIn: number;
   /** Applications by status, for an event that takes them; null otherwise. */
@@ -51,6 +54,7 @@ export interface AdminEventRecordProps {
 export function AdminEventRecord({
   event: loaded,
   seats,
+  membershipTypes,
   checkedIn,
   applications,
   now,
@@ -207,7 +211,7 @@ export function AdminEventRecord({
           </RecordSection>
 
           <RecordSection title="Tickets">
-            <RecordField label="Price" value={describeEventPrice(event)} />
+            <RecordField label="Price" value={describeEventPrice(event, membershipTypes)} />
             <RecordField label="Capacity" value={event.max_capacity == null ? "Not set" : `${event.max_capacity} seats`} />
             <RecordField
               label="Event type"

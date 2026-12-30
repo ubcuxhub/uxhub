@@ -9,6 +9,7 @@ vi.mock("@/lib/supabase/server",()=>({createClient:async()=>"staff-client"}));
 vi.mock("@/lib/supabase-helpers/event-agenda",()=>({fetchEventParticipantContent:mocks.participant}));
 vi.mock("@/features/marketing/homepage-sections/Navbar",()=>({default:()=>null}));
 vi.mock("@/features/marketing/homepage-sections/Footer",()=>({default:()=>null}));
+vi.mock("@/lib/supabase-helpers/memberships", () => ({ fetchMembershipTypes: async () => [] }));
 vi.mock("@/lib/supabase-helpers/events",()=>({fetchEventBySlug:mocks.fetch,fetchEvents:vi.fn()}));
 vi.mock("@/lib/supabase-helpers/event-tickets",()=>({fetchEventSeatCounts:mocks.seats}));
 vi.mock("@/lib/supabase-helpers/event-people",()=>({fetchEventPeopleSections:mocks.people,fetchEventSponsors:async()=>[]}));
@@ -100,7 +101,7 @@ it("keeps viewer-specific participant content out of the shared page cache", () 
 
 describe("layout", () => {
  const publicProps={...props,searchParams:Promise.resolve({})};
- const live={...row,status:"active",image_url:"https://example.com/icon.png",regular_price:10,member_price:0,max_capacity:25,starts_at:"2099-12-11T21:00:00Z",ends_at:"2099-12-12T00:00:00Z",registration_closes_at:"2099-12-06T20:00:00Z"};
+ const live={...row,status:"active",image_url:"https://example.com/icon.png",regular_price:10,member_price:0,tier_prices:{},max_capacity:25,starts_at:"2099-12-11T21:00:00Z",ends_at:"2099-12-12T00:00:00Z",registration_closes_at:"2099-12-06T20:00:00Z"};
  beforeEach(()=>{mocks.flags.studentEvents=true});
  /** Every element's props in the tree that `match` accepts. */
  function find(node:unknown, match:(props:Record<string,unknown>)=>boolean): Record<string,unknown>[] {
@@ -245,6 +246,7 @@ describe("hand-built pages", () => {
   expect(tree.type).toBe(CustomPage);
   expect(tree.props).toEqual({
    event:live,
+   membershipTypes:[],
    eventState:expect.objectContaining({kind:"reg-open"}),
    action:{kind:"checkout",label:"Register Now",href:"/portal/events/saved-draft/checkout"},
    spotsLeft:20,

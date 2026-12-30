@@ -36,6 +36,7 @@ const event = {
   requires_application: true,
   max_capacity: 40,
   regular_price: 15,
+  tier_prices: {},
   member_price: 10,
   starts_at: "2027-01-16T17:00:00.000Z",
   ends_at: "2027-01-17T01:00:00.000Z",
@@ -49,6 +50,7 @@ function renderOverview(props: Partial<EventOverviewProps> = {}) {
   return render(
     <EventOverview
       event={event}
+      membershipTypes={[]}
       seats={{ tickets: 12, heldOffers: 2, seatsLeft: 26 }}
       checkedIn={3}
       applications={{ submitted: 4, accepted: 6, waitlisted: 2, rejected: 3, total: 15 }}

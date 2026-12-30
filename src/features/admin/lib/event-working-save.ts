@@ -3,6 +3,7 @@ import type { EventRow } from "@/lib/supabase/models";
 import { datetimeLocalToTimestamptz, timestamptzToDatetimeLocal } from "@/lib/date";
 import { toApplicationQuestionInputs, toCheckInSessionInputs } from "../components/event-form/event-form-schema";
 import { dateSessions } from "./event-date-location";
+import { tierPricesInput } from "./event-configuration";
 import { eventWorkingDocument } from "./event-presentation";
 import type { EventScheduleInput } from "./event-publication";
 import type { Json } from "@/lib/supabase/database.types";
@@ -38,6 +39,7 @@ export function workingDocumentSaveInput(event: EventRow, schedule: EventSchedul
       configured_slug: s.page_slug, configured_slug_edited: s.slug_edited, is_featured: s.is_featured,
       ...(s.pricing_mode === "legacy" ? { regular_price: s.regular_price ? Number(s.regular_price) : null, member_price: s.member_price ? Number(s.member_price) : null } : {
         configured_pricing_mode: s.pricing_mode, configured_price: s.pricing_mode === "free" ? 0 : s.pricing_amount ? Number(s.pricing_amount) : null,
+        tier_prices: tierPricesInput(s),
       }),
       location_building: s.location_building || null, location_room: s.location_room || null, location_address_url: s.location_address_url || null,
       ...schedule,

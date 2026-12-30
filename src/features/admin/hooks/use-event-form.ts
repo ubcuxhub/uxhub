@@ -8,7 +8,7 @@ import type { EventApplicationSettingsRow } from "@/lib/supabase/models";
 import { asAgenda, agendaEnvelope, agendaProjection, withAgendaSessionIds, dateSessions, emptyEventDate, emptyLocation, type EventDateLocationDraft } from "../lib/event-date-location";
 
 import { eventHasEnded } from "../lib/event-facts";
-import { suggestedEventSlug } from "../lib/event-configuration";
+import { suggestedEventSlug, tierPricesInput } from "../lib/event-configuration";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -148,7 +148,7 @@ export function useEventForm({
           marketing_mode: source.marketing_mode, marketing_url: source.marketing_url,
           page_slug: source.page_slug, slug_edited: source.slug_edited,
           is_featured: source.is_featured, pricing_mode: source.pricing_mode,
-          pricing_amount: source.pricing_amount };
+          pricing_amount: source.pricing_amount, tier_prices: source.tier_prices };
       }
       return restored;
     },
@@ -308,8 +308,8 @@ export function useEventForm({
       ...current,
       [field]: value,
       ...(field === "date_location" && value && typeof value === "object" && "dates" in value ? {
-        ...agendaEnvelope(value),
-        date_location: agendaProjection(value),
+        ...agendaEnvelope(value as EventDateLocationDraft),
+        date_location: agendaProjection(value as EventDateLocationDraft),
       } : {}),
       ...(field === "name" && !current.slug_edited && !urlLocked ? { page_slug: suggestedEventSlug(String(value)) } : {}),
       ...(field === "page_slug" ? { slug_edited: true } : {}),
@@ -531,6 +531,7 @@ export function useEventForm({
         ...(state.pricing_mode === "legacy" ? {} : {
           configured_pricing_mode: state.pricing_mode,
           configured_price: state.pricing_mode === "free" ? 0 : Number(state.pricing_amount),
+          tier_prices: tierPricesInput(state),
         }),
         // Configured amounts are normalized atomically by the database;
         // omitting legacy amounts preserves unrelated existing-event saves.

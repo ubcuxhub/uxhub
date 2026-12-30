@@ -174,6 +174,9 @@ describe("getPanelSpec", () => {
     expect(spec("app-accepted", { price: { amount: 5, isMember: true } }).props).toMatchObject({
       priceLine: "CA$5.00 for members",
     });
+    expect(spec("app-accepted", { price: { amount: 7, isMember: true, tierName: "Explorer" } }).props).toMatchObject({
+      priceLine: "CA$7.00 for Explorer members",
+    });
     expect(spec("app-accepted", { price: { amount: 0, isMember: true } }).props).toMatchObject({
       priceLine: undefined,
     });

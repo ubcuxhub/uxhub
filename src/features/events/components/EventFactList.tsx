@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { formatEventDate } from "@/lib/date";
 import { formatPrice } from "@/lib/money";
+import { memberPriceLines, type MemberPricedEvent, type PricedTier } from "@/features/events/lib/tier-prices";
 import { cn } from "@/lib/utils";
 
 /** One row of an event's key facts: an icon, a line, and an optional muted line under it. */
@@ -38,17 +39,15 @@ export function EventFactList({ facts, className }: { facts: EventFact[]; classN
   );
 }
 
-/** The price line, with the member price under it when members pay something else. */
+/** The price line, with what members pay under it when that differs. */
 export function priceFact(
-  regular: number | null | undefined,
-  member: number | null | undefined,
+  event: MemberPricedEvent,
+  tiers: readonly PricedTier[],
 ): Pick<EventFact, "value" | "detail"> {
-  if (regular == null) return { value: "Price to be confirmed" };
-  const price = Number(regular);
-  const memberPrice = member == null ? null : Number(member);
+  if (event.regular_price == null) return { value: "Price to be confirmed" };
   return {
-    value: formatPrice(price),
-    detail: memberPrice !== null && memberPrice !== price ? `${formatPrice(memberPrice)} for UX Hub members` : undefined,
+    value: formatPrice(event.regular_price),
+    detail: memberPriceLines(event, tiers, "UX Hub members").join(" · ") || undefined,
   };
 }
 

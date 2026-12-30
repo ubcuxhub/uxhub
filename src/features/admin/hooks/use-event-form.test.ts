@@ -388,6 +388,17 @@ describe("event configuration editing", () => {
     act(() => result.current.handleFieldChange("name", "Renamed Event"));
     expect(result.current.formState.page_slug).toBe("renamed-event");
   });
+  it("loads saved member prices and sends them back with a paid save, or none with a free one", async () => {
+    const priced = { ...event, regular_price: 10, member_price: 0, configured_pricing_mode: "paid", configured_price: 10, tier_prices: { a: 7 } };
+    const { result } = renderHook(() => useEventForm({ eventId: event.id, initialEvent: priced }));
+    expect(result.current.formState.tier_prices).toEqual({ a: "7" });
+    act(() => { fillComplete(result.current); result.current.handleFieldChange("pricing_mode", "paid"); result.current.handleFieldChange("pricing_amount", "10"); result.current.handleFieldChange("tier_prices", { a: "7", b: "2.50" }); });
+    await act(async () => { await result.current.handleSaveDraft(false); });
+    expect(saveAdminEventAction).toHaveBeenLastCalledWith(expect.objectContaining({ event: expect.objectContaining({ configured_price: 10, tier_prices: { a: 7, b: 2.5 } }) }));
+    act(() => result.current.handleFieldChange("pricing_mode", "free"));
+    await act(async () => { await result.current.handleSaveDraft(false); });
+    expect(saveAdminEventAction).toHaveBeenLastCalledWith(expect.objectContaining({ event: expect.objectContaining({ configured_price: 0, tier_prices: {} }) }));
+  });
   it("hydrates saved configuration and preserves both legacy effective amounts", () => {
     const { result } = renderHook(() => useEventForm({ eventId: event.id, initialEvent: { ...event, slug: "original", regular_price: 20, member_price: 5, configured_pricing_mode: "paid", configured_price: 12.5, configured_marketing_mode: "external", configured_marketing_url: "https://devpost.com/design", configured_slug: "saved-url", is_featured: true } }));
     expect(result.current.formState).toMatchObject({ pricing_mode: "paid", pricing_amount: "12.5", regular_price: "20", member_price: "5", marketing_mode: "external", marketing_url: "https://devpost.com/design", page_slug: "saved-url", is_featured: true });

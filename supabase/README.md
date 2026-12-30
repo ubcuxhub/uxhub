@@ -892,7 +892,14 @@ writes remain available; first-party mutations must use the guarded actions.
 Explicit Free/Paid configuration synchronizes `regular_price` and zero
 `member_price` with `pricing_policy = 'figma'`. Legacy records retain their
 amounts on unrelated saves; pricing stays locked once offers, tickets or
-live purchases exist. `initialize_event_checkout` is service-role only and
+live purchases exist. `tier_prices` (jsonb, `membership_types.id` to dollars)
+prices memberships apart on a paid `figma` event; a missing key pays
+`member_price`, and free and legacy events hold `{}`. The builder guard refuses
+an invalid one with hint `EVENT_TIER_PRICES_INVALID`. An unfinished draft keeps
+the typed text in its working document and projects only usable amounts, and a
+document or save without the field leaves the stored prices alone.
+`event_checkout_amount` applies them to the student's current membership.
+`initialize_event_checkout` is service-role only and
 serializes on the event plus attempt key. It reads current membership expiry and
 club term, rejects stale quotes, and snapshots a paid amount before Square.
 For zero amounts it calls the existing reservation function and commits the

@@ -13,6 +13,7 @@ import { EventPublishMenu, EventPublicationSuccess, publicationTimeLabel } from 
 import type { EventTeamSettingsInfo } from "@/lib/supabase-helpers/teams";
 import { ApplicationTiming } from "./event-form/ApplicationTiming";
 
+import type { PricedTier } from "@/features/events/lib/tier-prices";
 import { EventPricing } from "./event-form/EventPricing";
 import { EventFeatured } from "./event-form/EventMarketing";
 
@@ -62,6 +63,8 @@ interface EventCreateModifyProps {
   initialDateLocation?: { document: EventDateLocationDraft; revision: number } | null;
   registrationInfo?: { locked: boolean; seats: number };
   pricingLocked?: boolean;
+  /** Every membership, on sale or not, for the member prices. */
+  membershipTypes?: PricedTier[];
   teamInfo?: EventTeamSettingsInfo;
   eventId?: string;
   initialDraft?: { id: string; revision: number; document: EventWorkingDocument } | null;
@@ -80,6 +83,7 @@ export const EventCreateModify = ({
   historyInfo,
   initialContent,
   pricingLocked = false,
+  membershipTypes = [],
   teamInfo = { teamCount: 0, largestTeam: 0 },
   initialDateLocation,
   initialApplicationSettings,
@@ -248,7 +252,7 @@ export const EventCreateModify = ({
       </div>
       {published && <Alert variant={form.past ? "neutral" : "info"} className={form.past ? "border-border" : "border-info-foreground"} icon={<Info aria-hidden />}><AlertTitle>{form.canceled ? "This event is canceled" : form.past ? "This event has ended" : "This event is live"}</AlertTitle><AlertDescription>{form.canceled ? `Details are locked. ${historyInfo?.registered ?? 0} registered: ticket holders see it as canceled and can’t check in. Issue refunds in Square. You can still add or change links.` : form.past ? `Details are locked so they match what happened: ${historyInfo?.registered ?? 0} registered, ${historyInfo?.checkedIn ?? 0} checked in. You can still add or change links, like the event recap.` : `Members still see the published version. Your changes go live when you choose Update. ${historyInfo?.registered ?? 0} people are registered.`}</AlertDescription></Alert>}
         <form key={form.resetKey} ref={formElement} onClickCapture={captureInputIssues} onChangeCapture={captureInputIssues} onBlurCapture={captureInputIssues} id="event-builder-form" noValidate className="flex min-w-0 flex-col gap-14 [&_[data-slot=card]:has([data-invalid=true])]:border-destructive [&_input:not([type=checkbox]):not([type=radio])]:h-10 [&_button[data-slot=select-trigger]]:h-10" onSubmit={form.handleSubmit}><fieldset disabled={form.isSubmitting || form.isDeleting} className="flex min-w-0 flex-col gap-14">
-          {section("builder-basics", "Basics", <><PrimaryDetailsSection showConfigurationErrors={form.publishAttempted} urlLocked={form.urlLocked} formState={form.formState} onFieldChange={form.handleFieldChange} /><EventBranding state={form.formState} disabled={form.isSubmitting} onChange={form.handleFieldChange} onIcon={form.setPendingImageFile} onHeader={form.setPendingHeaderFile} /><EventFeatured state={form.formState} onChange={form.handleFieldChange} /><EventPricing showErrors={form.publishAttempted} state={form.formState} locked={pricingLocked} effectivePrices={initialEvent && initialEvent.regular_price != null && initialEvent.member_price != null ? { regular: initialEvent.regular_price, member: initialEvent.member_price } : undefined} onChange={form.handleFieldChange} /></>)}
+          {section("builder-basics", "Basics", <><PrimaryDetailsSection showConfigurationErrors={form.publishAttempted} urlLocked={form.urlLocked} formState={form.formState} onFieldChange={form.handleFieldChange} /><EventBranding state={form.formState} disabled={form.isSubmitting} onChange={form.handleFieldChange} onIcon={form.setPendingImageFile} onHeader={form.setPendingHeaderFile} /><EventFeatured state={form.formState} onChange={form.handleFieldChange} /><EventPricing showErrors={form.publishAttempted} state={form.formState} locked={pricingLocked} tiers={membershipTypes} savedPrices={initialEvent && initialEvent.regular_price != null && initialEvent.member_price != null ? initialEvent : undefined} onChange={form.handleFieldChange} /></>)}
           {section("builder-description", "Description", <EventDescriptionEditor validationManaged key={`${form.resetKey}-${form.legacyDraftRecovered ? "legacy-recovered" : "initial"}`} short={form.formState.short_description} value={form.formState.description} rich={form.formState.description_rich} disabled={form.isSubmitting || form.past} onChange={(short, text, rich) => { form.handleFieldChange("short_description", short); form.handleFieldChange("description", text); form.handleFieldChange("description_rich", rich); }} />)}
           {section("builder-agenda", "Agenda", <EventAgenda enabled={form.formState.agenda_enabled} onEnabledChange={enabled => form.handleFieldChange("agenda_enabled", enabled)} key={form.formState.date_location_revision} value={form.formState.date_location!} disabled={form.isSubmitting} showErrors={form.publishAttempted} onChange={value => form.handleFieldChange("date_location", value)} />)}
           {section("builder-registration", "Registration", <EventRegistration state={form.formState} disabled={form.isSubmitting} info={registrationInfo} onChange={form.handleFieldChange} />)}

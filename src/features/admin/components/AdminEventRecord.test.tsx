@@ -42,6 +42,7 @@ function event(overrides: Partial<EventRow> = {}): EventRow {
     publish_at: null,
     event_type: "regular",
     regular_price: 0,
+    tier_prices: {},
     member_price: 0,
     max_capacity: 40,
     reminder_schedule: "off",
@@ -85,6 +86,7 @@ function renderRecord(props: Partial<AdminEventRecordProps> = {}) {
     <RecordFrame listHref="/admin/events">
       <AdminEventRecord
         event={event()}
+        membershipTypes={[]}
         seats={{ tickets: 10, heldOffers: 0, seatsLeft: 30 }}
         checkedIn={2}
         applications={counts}

@@ -67,6 +67,7 @@ export function DefaultEventPage({
   peopleSections,
   sponsors,
   participant,
+  membershipTypes,
   preview,
 }: EventMarketingPageProps) {
   /* ── Derived data ── */
@@ -127,7 +128,7 @@ export function DefaultEventPage({
         </>
       ) : undefined,
     },
-    { key: "price", icon: Tag, term: "Price", ...priceFact(event.regular_price, event.member_price) },
+    { key: "price", icon: Tag, term: "Price", ...priceFact(event, membershipTypes) },
   ];
   const registrationWindow = registrationWindowFor(eventState);
   const registration = registrationWindow && registrationFact({

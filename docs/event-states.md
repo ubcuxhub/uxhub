@@ -660,6 +660,19 @@ publication/scheduling/registration blockers have been removed. Staff may still
 register on free drafts (see "Drafts for admins"); ordinary required-field,
 authorization and pricing locks remain.
 
+A paid event can price each membership apart. `events.tier_prices` maps a
+`membership_types.id` to dollars; a membership without a key pays
+`member_price` (zero). A price is at most two decimals and never above the
+non-member price. `guard_event_builder_settings` enforces that, empties the map
+on free and legacy events, and locks it with the other prices. The builder shows
+a field per membership on sale, plus any inactive one with a saved price. What a
+student pays follows their active membership **when they check out**, not when
+they applied: `event_checkout_amount` is the rule, and `eventPriceFor`
+(`src/features/events/lib/event-rules.ts`) is the same rule for every quote.
+Non-members never need a membership; they pay the non-member price. Applicants
+aren't asked for theirs: the application form shows their fee and says it depends
+on their membership when they confirm.
+
 `initialize_event_checkout` snapshots paid prices under the event lock. A zero
 amount reserves its ticket and completes the zero-dollar purchase in one
 transaction, without Square customer creation, card collection or a charge.
@@ -676,7 +689,7 @@ an atomic claim namespace with existing event slugs, so collisions cannot be
 saved under concurrent requests. Marketing mode/external URL configuration
 remains independently editable; existing public destinations are preserved.
 
-Pricing configuration and effective prices lock when an event has a ticket,
+Pricing configuration, member prices and effective prices lock when an event has a ticket,
 an unexpired accepted offer, or a live purchase (including an in-flight
 payment; see "Live purchases"). Purchase/ticket/offer writes take the event lock used by reservation;
 form checks run after that lock and see committed registrations. Historical

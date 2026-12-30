@@ -13,6 +13,7 @@ import { requireAdmin } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import { countDecidedApplications, fetchApplicationQuestions } from "@/lib/supabase-helpers/event-applications";
 import { fetchCheckInSessions } from "@/lib/supabase-helpers/check-ins";
+import { fetchMembershipTypes } from "@/lib/supabase-helpers/memberships";
 import { fetchEventPricingLocked } from "@/lib/supabase-helpers/events";
 import {
   fetchEventMentors,
@@ -56,6 +57,7 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
     content,
     historyInfo,
     decidedApplications,
+    membershipTypes,
   ] = await Promise.all([
     fetchEventWithDraft(supabase, eventId),
     fetchCheckInSessions(supabase, eventId),
@@ -72,6 +74,7 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
     fetchEventContent(supabase, eventId),
     fetchEventHistoryInfo(supabase, eventId),
     countDecidedApplications(supabase, eventId),
+    fetchMembershipTypes(supabase, { includeInactive: true }),
   ]);
 
   if (!loaded) notFound();
@@ -87,6 +90,7 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
         decidedApplications={decidedApplications}
         initialDateLocation={dateLocation}
         registrationInfo={registrationInfo}
+        membershipTypes={membershipTypes}
         pricingLocked={pricingLocked}
         eventId={eventId}
         initialDraft={workingDraft}

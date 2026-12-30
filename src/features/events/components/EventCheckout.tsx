@@ -47,7 +47,7 @@ export function EventCheckout({
   const eventDetails = [
     formattedDate,
     event.location_building,
-    isMember && event.member_price !== event.regular_price
+    isMember && price !== event.regular_price
       ? "Member price applied"
       : null,
   ].filter(Boolean);

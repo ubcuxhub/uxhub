@@ -390,6 +390,17 @@ describe("publication issue collection", () => {
     ]));
     expect(validateEventForm(validFormState, [], []).issues).toEqual([]);
   });
+  it("holds each member price of a paid event to the non-member price, at its own field", () => {
+    const issues = (state: Partial<typeof validFormState>) => validateEventForm({ ...validFormState, pricing_mode: "paid", pricing_amount: "10", ...state }, [], []).issues;
+    expect(issues({ tier_prices: { a: "7", b: "10.00", c: "0" } })).toEqual([]);
+    expect(issues({ tier_prices: { a: "10.01", b: "1.001", c: "" } })).toEqual([
+      { section: "basics", target: "tier-price-a", message: "Member prices can’t be more than the non-member price.", required: false },
+      expect.objectContaining({ target: "tier-price-b", message: expect.stringContaining("two decimal places"), required: false }),
+      expect.objectContaining({ target: "tier-price-c", required: true }),
+    ]);
+    // A free event keeps what was typed but doesn't use it.
+    expect(issues({ pricing_mode: "free", tier_prices: { a: "x" } })).toEqual([]);
+  });
   it("files the window and the application settings under Applications on an event that takes them", () => {
     const state = { ...validFormState, requires_application: true, registration_opens_at: "2099-08-02T12:00", registration_closes_at: "2099-08-01T12:00" };
     const issues = validateEventForm(state, [], []).issues;

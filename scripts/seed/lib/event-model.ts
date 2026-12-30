@@ -50,13 +50,14 @@ export async function prepareLegacySeedPricing(
   users: SeedUser[],
   options: ReconcileOptions & { target: string; users: boolean }
 ): Promise<number> {
-  const { data, error } = await client.from("events").select("id,slug,pricing_policy,configured_pricing_mode,configured_price,regular_price,member_price")
+  const { data, error } = await client.from("events").select("id,slug,pricing_policy,configured_pricing_mode,configured_price,regular_price,member_price,tier_prices")
     .in("slug", events.map(seed => seed.event.slug));
   if (error) throw error;
   const changes = (data ?? []).filter(row => {
     const wanted = events.find(seed => seed.event.slug === row.slug)!.event;
     return row.pricing_policy !== "figma" || row.configured_pricing_mode !== wanted.configured_pricing_mode ||
-      row.configured_price !== wanted.configured_price || row.regular_price !== wanted.regular_price || row.member_price !== 0;
+      row.configured_price !== wanted.configured_price || row.regular_price !== wanted.regular_price || row.member_price !== 0 ||
+      Object.keys(row.tier_prices ?? {}).length > 0;
   });
   if (!changes.length) return 0;
   const { data: profiles, error: profileError } = await client.from("user_info").select("id,email,auth_user_id").in("email", users.map(user => user.email));

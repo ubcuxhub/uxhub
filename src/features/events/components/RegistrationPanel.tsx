@@ -16,6 +16,8 @@ import {
   type PanelContext,
   type TicketLayoutProps,
 } from "@/features/events/lib/registration-panel";
+import { parseTierPrices } from "@/features/events/lib/tier-prices";
+import { formatMembershipTypeName } from "@/features/memberships/lib/display";
 import { getMembershipTermEndsAt } from "@/features/memberships/lib/term";
 import { hasApplicationAnswer } from "@/lib/application-response";
 import { formatEventDateLabel, pacificDate } from "@/lib/date";
@@ -26,6 +28,7 @@ import {
   fetchApplicationResponses,
   fetchUserEventApplication,
 } from "@/lib/supabase-helpers/event-applications";
+import { fetchMembershipTypeById } from "@/lib/supabase-helpers/memberships";
 import { fetchPurchaseById } from "@/lib/supabase-helpers/purchases";
 import type { DbClient } from "@/lib/supabase-helpers/types";
 import { cn } from "@/lib/utils";
@@ -45,6 +48,7 @@ type PanelEvent = Pick<
   | "member_price"
   | "regular_price"
   | "pricing_policy"
+  | "tier_prices"
 >;
 
 interface RegistrationPanelProps {
@@ -97,11 +101,15 @@ export async function RegistrationPanel({ event, user, state, unavailable, links
   // The checkout's rule too (EventCheckout), so the two never disagree.
   const { amount, isMember } = eventPriceFor(event, user, membershipTermEndsAt);
   if (amount === null) return <Alert>Registration is unavailable until event pricing is configured.</Alert>;
+  // Named only where memberships are priced apart, and only where it shows.
+  const tier = state.kind === "app-accepted" && isMember && Object.keys(parseTierPrices(event.tier_prices)).length > 0
+    ? await fetchMembershipTypeById(supabase, user.membership_type_id!)
+    : null;
   const context: PanelContext = {
     eventName: event.name,
     eventSlug: event.slug,
     endsAt: eventEndsAt(event),
-    price: { amount, isMember },
+    price: { amount, isMember, tierName: tier && formatMembershipTypeName(tier.name) },
     participantPackageUrl: links.find((link) => link.type === "participant_package")?.url ?? null,
     draftProgress,
     refund,

@@ -12,6 +12,7 @@ import { fetchEventApplicationSettings } from "@/lib/supabase-helpers/event-appl
 import { fetchEventApplicationStatusCounts } from "@/lib/supabase-helpers/event-applications";
 import { fetchEventLifecycleCounts } from "@/lib/supabase-helpers/event-lifecycle";
 import { fetchEventSeatCounts } from "@/lib/supabase-helpers/event-tickets";
+import { fetchMembershipTypes } from "@/lib/supabase-helpers/memberships";
 import { fetchEventById } from "@/lib/supabase-helpers/events";
 
 /**
@@ -30,11 +31,12 @@ export default async function EventOverviewPage({
   const supabase = await createClient();
   const eventId = await resolveAdminEventId(supabase, eventParam, "/overview");
 
-  const [event, seatCounts, attendees, checkIns] = await Promise.all([
+  const [event, seatCounts, attendees, checkIns, membershipTypes] = await Promise.all([
     fetchEventById(supabase, eventId),
     fetchEventSeatCounts(supabase, [eventId]),
     fetchCheckInAttendees(supabase, eventId),
     fetchCheckInStatuses(supabase, eventId),
+    fetchMembershipTypes(supabase, { includeInactive: true }),
   ]);
   if (!event) notFound();
 
@@ -56,6 +58,7 @@ export default async function EventOverviewPage({
         heldOffers: seats?.heldOffers ?? 0,
         seatsLeft: seats?.seatsLeft ?? event.max_capacity,
       }}
+      membershipTypes={membershipTypes}
       checkedIn={countCheckedInTickets(
         checkIns,
         attendees.map((attendee) => attendee.id)

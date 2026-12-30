@@ -62,6 +62,7 @@ const EVENT: EventRow = {
   registration_closes_at: CLOSES,
   registration_opens_at: datetimeLocalToTimestamptz("2026-11-15T09:00"),
   regular_price: 0,
+  tier_prices: {},
   requires_application: true,
   short_description: "UBC UX Hub's 24-hour design competition.",
   slug: "uxathon-2027",
@@ -116,6 +117,7 @@ export default async function UxathonPagePreview({
     peopleSections: [],
     sponsors: [],
     participant: { location: null, agenda: [] },
+    membershipTypes: [],
     preview,
   };
   return (
