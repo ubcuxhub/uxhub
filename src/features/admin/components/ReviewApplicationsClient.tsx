@@ -62,6 +62,11 @@ import {
   type ReviewListQuery,
   type ReviewSort,
 } from "@/features/admin/lib/application-review";
+import {
+  describeHeldOffers,
+  offersStat,
+  type DecisionRelease,
+} from "@/features/admin/lib/offer-wording";
 import { YEAR_LABELS } from "@/lib/constants";
 import { formatEventDate } from "@/lib/date";
 
@@ -79,6 +84,8 @@ interface ReviewApplicationsClientProps {
    * list's own Going and Accepted counts stand in.
    */
   seats?: { tickets: number; heldOffers: number };
+  /** Until decisions are released, accepted applicants aren't "offers out". */
+  release: DecisionRelease;
   applications: ReviewListItem[];
 }
 
@@ -174,6 +181,7 @@ export function ReviewApplicationsClient({
   subtitle,
   capacity = 0,
   seats,
+  release,
   applications,
 }: ReviewApplicationsClientProps) {
   const [query, update] = useReviewListQuery();
@@ -182,7 +190,7 @@ export function ReviewApplicationsClient({
 
   const counts = countReviewStates(applications);
   const going = seats?.tickets ?? counts.registered;
-  const offersOut = seats?.heldOffers ?? counts.accepted;
+  const heldOffers = seats?.heldOffers ?? counts.accepted;
   const results = filterReviewItems(applications, query);
   const page = clampPage(query.page, REVIEW_PAGE_SIZE, results.length);
   const rows = results.slice(
@@ -245,15 +253,15 @@ export function ReviewApplicationsClient({
             className="grid gap-3 sm:grid-cols-3"
           >
             <StatCard kind="value" label="To review" value={counts.submitted} />
-            <StatCard kind="value" label="Offers out" value={counts.accepted} />
+            <StatCard kind="value" value={counts.accepted} {...offersStat(release)} />
             {capacity > 0 ? (
               <StatCard
                 kind="rate"
                 label="Seats held"
-                count={going + offersOut}
+                count={going + heldOffers}
                 total={capacity}
                 noun="seats"
-                detail={`${going} going, ${offersOut} ${offersOut === 1 ? "offer" : "offers"} out`}
+                detail={`${going} going, ${describeHeldOffers(heldOffers, release)}`}
               />
             ) : null}
           </section>

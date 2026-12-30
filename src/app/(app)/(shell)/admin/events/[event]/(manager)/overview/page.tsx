@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { EventOverview } from "@/features/admin/components/event-manager/EventOverview";
 import { eventNeedsAction } from "@/features/admin/lib/event-needs-action";
 import { countCheckedInTickets } from "@/features/admin/lib/event-registrations";
+import { decisionRelease } from "@/features/admin/lib/offer-wording";
 import { resolveAdminEventId } from "@/features/admin/lib/resolve-event-param";
 import { requireAdmin } from "@/lib/auth/guards";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -39,15 +40,18 @@ export default async function EventOverviewPage({
     fetchMembershipTypes(supabase, { includeInactive: true }),
   ]);
   if (!event) notFound();
+  const seats = seatCounts.get(eventId);
 
   const [applications, applicationSettings, lifecycle] = await Promise.all([
     event.requires_application ? fetchEventApplicationStatusCounts(supabase, eventId) : null,
-    event.requires_application ? fetchEventApplicationSettings(supabase, eventId) : null,
+    // Also for offers left from when the event took applications: the card names them.
+    event.requires_application || seats?.heldOffers
+      ? fetchEventApplicationSettings(supabase, eventId)
+      : null,
     // Paid tickets are counted by a service-role function, as the cancel dialog does.
     event.canceled_at ? fetchEventLifecycleCounts(supabaseAdmin, eventId) : null,
   ]);
 
-  const seats = seatCounts.get(eventId);
   const now = new Date();
 
   return (
@@ -58,6 +62,7 @@ export default async function EventOverviewPage({
         heldOffers: seats?.heldOffers ?? 0,
         seatsLeft: seats?.seatsLeft ?? event.max_capacity,
       }}
+      release={decisionRelease(applicationSettings?.decisions_release_at, now)}
       membershipTypes={membershipTypes}
       checkedIn={countCheckedInTickets(
         checkIns,

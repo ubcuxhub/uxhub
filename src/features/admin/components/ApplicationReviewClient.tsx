@@ -26,11 +26,15 @@ import {
 import { ApplicationDecisionCard } from "@/features/admin/components/ApplicationDecisionCard";
 import { ReviewStateBadge } from "@/features/admin/components/ReviewStateBadge";
 import {
-  decisionsReleased,
   getApplicationReviewState,
   openSeats,
   type ApplicationDecision,
 } from "@/features/admin/lib/application-review";
+import {
+  decisionRelease,
+  describeHeldOffers,
+  type DecisionRelease,
+} from "@/features/admin/lib/offer-wording";
 import { ApplicationAnswersReadOnly } from "@/features/applications/components/ApplicationAnswersReadOnly";
 import type {
   ApplicationAnswers,
@@ -82,10 +86,13 @@ const firstName = (name: string) => name.split(" ")[0] || name;
 const count = (value: number, one: string, many: string) =>
   `${value} ${value === 1 ? one : many}`;
 
-/** "38 of 40 seats are held: 30 going, 8 offers out." */
-export function describeHeldSeats(seats: DecisionSeats): string {
+/**
+ * "38 of 40 seats are held: 30 going, 8 offers out.", or "8 accepted (not
+ * released)" until applicants can see their decisions.
+ */
+export function describeHeldSeats(seats: DecisionSeats, release: DecisionRelease): string {
   const held = seats.tickets + seats.heldOffers;
-  return `${held} of ${count(seats.capacity ?? held, "seat is", "seats are")} held: ${seats.tickets} going, ${count(seats.heldOffers, "offer", "offers")} out.`;
+  return `${held} of ${count(seats.capacity ?? held, "seat is", "seats are")} held: ${seats.tickets} going, ${describeHeldOffers(seats.heldOffers, release)}.`;
 }
 
 /**
@@ -118,7 +125,8 @@ export function ApplicationReviewClient({
     useState<SubmittedApplicationRow>(initialApplication);
   const state = getApplicationReviewState(application, hasTicket);
   const name = firstName(applicant.name);
-  const releaseAt = decisionsReleased(decisionsReleaseAt) ? null : decisionsReleaseAt;
+  const release = decisionRelease(decisionsReleaseAt);
+  const releaseAt = release.released ? null : decisionsReleaseAt;
   // The seat counts are from the page load. This applicant's own decisions
   // move them: an unexpired offer holds a seat, taking it back frees one.
   const heldAtLoad = getApplicationReviewState(initialApplication, hasTicket) === "accepted";
@@ -314,7 +322,7 @@ export function ApplicationReviewClient({
         title="This event is full"
         description={
           overCapacity
-            ? `${describeHeldSeats(overCapacity.seats)} Accepting ${name} holds one more seat than the event has.`
+            ? `${describeHeldSeats(overCapacity.seats, release)} Accepting ${name} holds one more seat than the event has.`
             : undefined
         }
         cancelLabel="Don’t accept"

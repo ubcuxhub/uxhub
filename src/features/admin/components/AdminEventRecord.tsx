@@ -28,11 +28,14 @@ import { CancelEventDialog } from "./CancelEventDialog";
 import { EventScheduleFields, RegistrationBadge } from "./EventScheduleEditor";
 import { describeEventPrice, eventHasEnded } from "../lib/event-facts";
 import { eventMarketingHref } from "../lib/event-presentation";
+import type { DecisionRelease } from "../lib/offer-wording";
 
 export interface AdminEventRecordProps {
   event: EventRow;
-  /** Tickets, offers out, and the seats nobody holds (`null` without a capacity). */
+  /** Tickets, held offers, and the seats nobody holds (`null` without a capacity). */
   seats: EventSeatCount;
+  /** Whether applicants can see their decisions yet. */
+  release: DecisionRelease;
   /** Every membership, to name the ones the event prices apart. */
   membershipTypes: PricedTier[];
   /** Ticket holders checked in to at least one agenda item. */
@@ -54,6 +57,7 @@ export interface AdminEventRecordProps {
 export function AdminEventRecord({
   event: loaded,
   seats,
+  release,
   membershipTypes,
   checkedIn,
   applications,
@@ -106,6 +110,7 @@ export function AdminEventRecord({
               capacity={event.max_capacity}
               tickets={seats.tickets}
               heldOffers={seats.heldOffers}
+              release={release}
               seatsLeft={seats.seatsLeft}
               checkedIn={checkedIn}
               applications={event.requires_application ? applications : null}
