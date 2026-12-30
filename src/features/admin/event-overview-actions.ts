@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { revalidatePublicEvents } from "@/features/marketing/lib/revalidate-public-events";
 
 import {
   eventScheduleProblem,
@@ -116,7 +117,7 @@ export async function updateEventScheduleAction(
     // The list and this event's overview (drawer and page), and the public
     // event pages, which show these dates and only active events.
     revalidatePath("/admin/events", "layout");
-    revalidatePath("/events", "layout");
+    revalidatePublicEvents();
     return { ok: true, event: saved };
   } catch (error) {
     if (error && typeof error === "object" && "hint" in error && ["EVENT_SETTINGS_CONFLICT", "EVENT_HISTORY_LOCKED", "EVENT_PUBLICATION_INVALID", "EVENT_REVISION_CONFLICT"].includes(String(error.hint)) && "message" in error && typeof error.message === "string") return { ok: false, error: error.message };
@@ -176,7 +177,7 @@ export async function cancelEventAction(
     // The list and overview, the builder, the portal and the public pages.
     revalidatePath("/admin/events", "layout");
     revalidatePath("/portal/events", "layout");
-    revalidatePath("/events", "layout");
+    revalidatePublicEvents();
     return { ok: true, event };
   } catch (error) {
     const hint = error && typeof error === "object" && "hint" in error ? String(error.hint) : "";
