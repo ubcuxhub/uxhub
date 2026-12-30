@@ -20,6 +20,12 @@ it("shows a genuinely missing paid amount and the active audience-approved locat
  const source=row({working_document:document({pricing_mode:"paid",pricing_amount:"",date_location:{automatic:true,audience:"going",location:{type:"online",public_summary:"Online for ticket holders",building:"Inactive building",room:"Inactive room",address:"Private address",map_url:"",meeting_url:"https://example.test/meeting",meeting_id:"",meeting_passcode:"secret"},dates:[]}})});
  expect(eventPresentation(source)).toMatchObject({regular_price:null,member_price:0,location_building:"Online for ticket holders",location_room:null,location_address:null,location_address_url:null});
 });
+it("previews only the usable member prices of an unfinished paid event",()=>{
+ const prices=(state:Partial<typeof defaultFormState>)=>eventPresentation(row({working_document:document({tier_prices:{a:"7",b:"12",c:"",d:"0.00"},...state})})).tier_prices;
+ expect(prices({pricing_mode:"paid",pricing_amount:"10"})).toEqual({a:7,d:0});
+ expect(prices({pricing_mode:"paid",pricing_amount:""})).toEqual({});
+ expect(prices({pricing_mode:"free"})).toEqual({});
+});
 it("uses only available saved marketing destinations, including scheduled draft previews",()=>{
  expect(eventMarketingHref(row({publish_at:"2099-01-01T18:00:00Z"}),false)).toBe("/events/saved-url?preview=draft");
  expect(eventMarketingHref(row({status:"active"}),false)).toBeNull();

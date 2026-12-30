@@ -2,6 +2,7 @@ import {
   hasActiveMembership,
   type MembershipExpiryUser,
 } from "@/features/memberships/lib/expiry";
+import { memberPriceFor } from "@/features/events/lib/tier-prices";
 import type { EventRow } from "@/lib/supabase/models";
 
 /** The fields that say when an event ends. */
@@ -26,19 +27,21 @@ export function hasEventEnded(event: EventTimes, now: Date = new Date()): boolea
 }
 
 /** The fields that decide what a student pays for an event. */
-export type PricedEvent = Pick<EventRow, "pricing_policy" | "member_price" | "regular_price">;
+export type PricedEvent = Pick<EventRow, "pricing_policy" | "member_price" | "regular_price" | "tier_prices">;
 
 export interface EventPrice {
   /** In dollars; `null` until the event's pricing is configured. */
   amount: number | null;
-  /** Whether the member price applies. */
+  /** Whether they pay as a member. A membership can still cost the regular price. */
   isMember: boolean;
 }
 
 /**
  * What a student pays for an event. Under the `figma` pricing policy only an
- * active membership (through the club term, `membershipTermEndsAt`) gets the
- * member price; legacy events give it to anyone with a membership tier. The
+ * active membership (through the club term, `membershipTermEndsAt`) pays as a
+ * member, at the price set for their membership (`tier_prices`) or else the
+ * member price; legacy events give the member price to anyone with a
+ * membership. `event_checkout_amount` is the same rule in the database. The
  * registration panel and the checkout both read it, so the price the panel
  * quotes is the one the checkout charges.
  */
@@ -50,5 +53,6 @@ export function eventPriceFor(
   const isMember = event.pricing_policy === "figma"
     ? hasActiveMembership(user, membershipTermEndsAt)
     : Boolean(user.membership_type_id);
-  return { amount: isMember ? event.member_price : event.regular_price, isMember };
+  if (!isMember) return { amount: event.regular_price, isMember };
+  return { amount: memberPriceFor(event, user.membership_type_id!), isMember };
 }

@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import { withFixtures, type Fixtures } from "@/test/integration";
 import { initializeEventCheckout } from "@/lib/supabase-helpers/event-tickets";
-import { fetchEventPricingLocked } from "@/lib/supabase-helpers/events";
+import { fetchEventRegistrationSettings } from "@/lib/supabase-helpers/event-date-locations";
 import { fetchEventDeletionBlockers } from "@/lib/supabase-helpers/event-mutations";
 
 const paid = { configured_pricing_mode: "paid", configured_price: 12.5, status: "active" as const };
@@ -73,15 +73,15 @@ describe("eligibility before a hold", () => {
 });
 
 describe("live purchases", () => {
-  it("locks pricing and the registration mode for a pending purchase, but not for a canceled one", () => withFixtures(async f => {
+  it("locks the registration mode, never pricing, for a pending purchase, but not for a canceled one", () => withFixtures(async f => {
     for (const status of ["canceled", "failed", "pending"] as const) {
       const event = await f.createEvent({ slug: `${status}-${f.tag}` });
       const user = await f.createUser();
       await insertPurchase(f, event.id, user.id, status);
       const locked = status === "pending";
-      expect(await fetchEventPricingLocked(f.supabase, event.id)).toBe(locked);
+      expect((await fetchEventRegistrationSettings(f.supabase, event.id)).locked).toBe(locked);
       const pricing = await f.supabase.from("events").update({ regular_price: 12 }).eq("id", event.id);
-      expect(pricing.error === null).toBe(!locked);
+      expect(pricing.error).toBeNull();
       const mode = await f.supabase.from("events").update({ requires_application: true }).eq("id", event.id);
       expect(mode.error === null).toBe(!locked);
       if (locked) expect(mode.error?.message).toMatch(/Registration mode is locked/);

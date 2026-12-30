@@ -15,6 +15,7 @@ const reads = vi.hoisted(() => ({
   fetchEventSeatCounts: vi.fn(),
 }));
 vi.mock("@/lib/supabase-helpers/admin-dashboard", () => reads);
+vi.mock("@/lib/supabase-helpers/memberships", () => ({ fetchMembershipTypes: async () => [] }));
 vi.mock("@/lib/supabase-helpers/event-tickets", () => ({ fetchEventSeatCounts: reads.fetchEventSeatCounts }));
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -71,11 +72,11 @@ describe("dashboard states", () => {
   });
 
   const now = "2026-10-26T12:00:00Z";
-  const event = { id: "event-id", slug: "design-sprint", name: "Design Sprint", image_url: null, header_image_url: null, header_colour: null, short_description: "Design together.", starts_at: "2026-11-02T01:00:00Z", ends_at: "2026-11-04T01:00:00Z", location_type: "in_person" as const, location_building: "AMS Nest", location_room: "Room 101", location_address_url: "https://maps.google.com/?q=AMS+Nest", regular_price: 12, member_price: 5, max_capacity: 50, registration_opens_at: null, registration_closes_at: null, requires_application: true, canceled_at: null, cancellation_note: null, configured_marketing_mode: null, configured_marketing_url: null, marketing_url: null };
+  const event = { id: "event-id", slug: "design-sprint", name: "Design Sprint", image_url: null, header_image_url: null, header_colour: null, short_description: "Design together.", starts_at: "2026-11-02T01:00:00Z", ends_at: "2026-11-04T01:00:00Z", location_type: "in_person" as const, location_building: "AMS Nest", location_room: "Room 101", location_address_url: "https://maps.google.com/?q=AMS+Nest", regular_price: 12, member_price: 5, tier_prices: {}, max_capacity: 50, registration_opens_at: null, registration_closes_at: null, requires_application: true, canceled_at: null, cancellation_note: null, configured_marketing_mode: null, configured_marketing_url: null, marketing_url: null };
   const seats = { tickets: 40, heldOffers: 3, seatsLeft: 7 };
 
   it("shows real event data and canonical action destinations", async () => {
-    render(<DashboardUpcomingEvent event={event} seats={seats} showStudentLink now={now} />);
+    render(<DashboardUpcomingEvent event={event} seats={seats} membershipTypes={[]} showStudentLink now={now} />);
     expect(screen.getByText("November 1–3, 2026")).toBeTruthy();
     expect(screen.getByText("Applications open")).toBeTruthy();
     expect(screen.getByText("40/50 spots")).toBeTruthy();
@@ -109,42 +110,51 @@ describe("dashboard states", () => {
   });
 
   it("uses held offers for fullness while showing only confirmed tickets", () => {
-    const { rerender } = render(<DashboardUpcomingEvent event={{ ...event, requires_application: false }} seats={{ tickets: 40, heldOffers: 10, seatsLeft: 0 }} showStudentLink now={now} />);
+    const { rerender } = render(<DashboardUpcomingEvent event={{ ...event, requires_application: false }} seats={{ tickets: 40, heldOffers: 10, seatsLeft: 0 }} membershipTypes={[]} showStudentLink now={now} />);
     expect(screen.getByText("Full")).toBeTruthy();
     expect(screen.getByText("40/50 spots")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Applications" })).toBeNull();
-    rerender(<DashboardUpcomingEvent event={{ ...event, requires_application: false, registration_closes_at: "2026-10-25T01:00:00Z" }} seats={seats} showStudentLink now={now} />);
+    rerender(<DashboardUpcomingEvent event={{ ...event, requires_application: false, registration_closes_at: "2026-10-25T01:00:00Z" }} seats={seats} membershipTypes={[]} showStudentLink now={now} />);
     expect(screen.getByText("Registration closed")).toBeTruthy();
   });
 
   it("renders a confirmed zero and derives upcoming/canceled state from the real event", () => {
-    const { rerender } = render(<DashboardUpcomingEvent event={{ ...event, requires_application: false, registration_opens_at: "2026-11-01T00:00:00Z" }} seats={{ tickets: 0, heldOffers: 0, seatsLeft: 50 }} showStudentLink now={now} />);
+    const { rerender } = render(<DashboardUpcomingEvent event={{ ...event, requires_application: false, registration_opens_at: "2026-11-01T00:00:00Z" }} seats={{ tickets: 0, heldOffers: 0, seatsLeft: 50 }} membershipTypes={[]} showStudentLink now={now} />);
     expect(screen.getByText("0/50 spots")).toBeTruthy();
     expect(screen.getByText("Opens Oct 31")).toBeTruthy();
-    rerender(<DashboardUpcomingEvent event={{ ...event, canceled_at: "2026-10-25T00:00:00Z" }} seats={seats} showStudentLink now={now} />);
+    rerender(<DashboardUpcomingEvent event={{ ...event, canceled_at: "2026-10-25T00:00:00Z" }} seats={seats} membershipTypes={[]} showStudentLink now={now} />);
     expect(screen.getByText("Canceled")).toBeTruthy();
   });
 
+  it("prices memberships by group, and only non-members when they can't be named", () => {
+    const priced = { ...event, member_price: 0, tier_prices: { e: 7 } };
+    const tiers = [{ id: "e", name: "explorer", active: true }, { id: "i", name: "innovator", active: true }];
+    const { rerender } = render(<DashboardUpcomingEvent event={priced} seats={seats} membershipTypes={tiers} showStudentLink now={now} />);
+    expect(screen.getByText("Free for Innovator members, $7.00 for Explorer members, $12.00 for non-members")).toBeTruthy();
+    rerender(<DashboardUpcomingEvent event={priced} seats={seats} membershipTypes={null} showStudentLink now={now} />);
+    expect(screen.getByText("$12.00 for non-members")).toBeTruthy();
+  });
+
   it("handles unlimited capacity, missing price, online venues and unsafe map URLs", () => {
-    const { rerender } = render(<DashboardUpcomingEvent event={{ ...event, max_capacity: null, regular_price: null, location_type: "online" }} seats={{ ...seats, seatsLeft: null }} showStudentLink now={now} />);
+    const { rerender } = render(<DashboardUpcomingEvent event={{ ...event, max_capacity: null, regular_price: null, location_type: "online" }} seats={{ ...seats, seatsLeft: null }} membershipTypes={[]} showStudentLink now={now} />);
     expect(screen.getByText("40 tickets · Unlimited capacity")).toBeTruthy();
     expect(screen.getByText("Price to be confirmed")).toBeTruthy();
     expect(screen.getByText("Online")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "AMS Nest, Room 101" })).toBeNull();
-    rerender(<DashboardUpcomingEvent event={{ ...event, member_price: 0, location_address_url: "javascript:alert(1)" }} seats={seats} showStudentLink now={now} />);
+    rerender(<DashboardUpcomingEvent event={{ ...event, member_price: 0, location_address_url: "javascript:alert(1)" }} seats={seats} membershipTypes={[]} showStudentLink now={now} />);
     expect(screen.getByText("Free for members, $12.00 for non-members")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "AMS Nest, Room 101" })).toBeNull();
   });
 
   it("honours feature flags and configured marketing destinations", async () => {
-    const { rerender } = render(<DashboardUpcomingEvent event={event} seats={seats} showStudentLink={false} now={now} />);
+    const { rerender } = render(<DashboardUpcomingEvent event={event} seats={seats} membershipTypes={[]} showStudentLink={false} now={now} />);
     expect(screen.queryByRole("button", { name: "View full page" })).toBeNull();
-    rerender(<DashboardUpcomingEvent event={{ ...event, configured_marketing_mode: "external", configured_marketing_url: "https://example.com/sprint" }} seats={seats} showStudentLink now={now} />);
+    rerender(<DashboardUpcomingEvent event={{ ...event, configured_marketing_mode: "external", configured_marketing_url: "https://example.com/sprint" }} seats={seats} membershipTypes={[]} showStudentLink now={now} />);
     fireEvent.keyDown(screen.getByRole("button", { name: "View full page" }), { key: "ArrowDown" });
     expect((await screen.findByRole("menuitem", { name: "Marketing page" })).getAttribute("href")).toBe("https://example.com/sprint");
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    rerender(<DashboardUpcomingEvent event={{ ...event, configured_marketing_mode: "disabled" }} seats={seats} showStudentLink now={now} />);
+    rerender(<DashboardUpcomingEvent event={{ ...event, configured_marketing_mode: "disabled" }} seats={seats} membershipTypes={[]} showStudentLink now={now} />);
     fireEvent.keyDown(screen.getByRole("button", { name: "View full page" }), { key: "ArrowDown" });
     expect(await screen.findByRole("menuitem", { name: "Sign-up page" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Marketing page" })).toBeNull();

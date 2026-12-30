@@ -891,8 +891,16 @@ writes remain available; first-party mutations must use the guarded actions.
 
 Explicit Free/Paid configuration synchronizes `regular_price` and zero
 `member_price` with `pricing_policy = 'figma'`. Legacy records retain their
-amounts on unrelated saves; pricing stays locked once offers, tickets or
-live purchases exist. `initialize_event_checkout` is service-role only and
+amounts on unrelated saves; prices can change at any time, and each
+purchase keeps its own `amount_cents` (`docs/event-states.md`, "Changing
+prices"). `tier_prices` (jsonb, `membership_types.id` to dollars)
+prices memberships apart on a paid `figma` event; a missing key pays
+`member_price`, and free and legacy events hold `{}`. The builder guard refuses
+an invalid one with hint `EVENT_TIER_PRICES_INVALID`. An unfinished draft keeps
+the typed text in its working document and projects only usable amounts, and a
+document or save without the field leaves the stored prices alone.
+`event_checkout_amount` applies them to the student's current membership.
+`initialize_event_checkout` is service-role only and
 serializes on the event plus attempt key. It reads current membership expiry and
 club term, rejects stale quotes, and snapshots a paid amount before Square.
 For zero amounts it calls the existing reservation function and commits the
@@ -989,8 +997,8 @@ The new helper is `src/lib/supabase-helpers/item-check-in.ts`.
 ### Ticket-safety groundwork
 
 `20261117054623_ticket_safety_groundwork.sql` defines one live-purchase rule
-(`purchase_is_live`, `event_has_live_purchases`) and uses it in the pricing
-lock, the registration-mode lock and event deletion instead of
+(`purchase_is_live`, `event_has_live_purchases`) and uses it in the
+registration-mode lock and event deletion instead of
 `status <> 'failed'`. `event_ticket_eligibility` holds the checks that
 `reserve_event_ticket` and `initialize_event_checkout` share; checkout runs it
 before inserting a purchase, so a refused paid attempt never reaches Square.

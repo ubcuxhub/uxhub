@@ -15,6 +15,7 @@ import {
   fetchEventPeopleSections,
   fetchEventSponsors,
 } from "@/lib/supabase-helpers/event-people";
+import { fetchMembershipTypes } from "@/lib/supabase-helpers/memberships";
 import type { EventStatus } from "@/lib/supabase/models";
 import { eventStateFor, loadEventStates } from "@/features/events/lib/event-states";
 import { publicEventActionFor, type PublicEventAction } from "@/features/events/lib/public-event-action";
@@ -105,7 +106,7 @@ export default async function EventDetailPage({
   }
   if (preview && (event.configured_marketing_mode === "disabled" || event.configured_marketing_mode === "external")) notFound();
   const unfinished = preview && !!eventWorkingDocument(event);
-  const [seatCounts, peopleSections, sponsors, participant, current, custom] = await Promise.all([
+  const [seatCounts, peopleSections, sponsors, participant, current, custom, membershipTypes] = await Promise.all([
     fetchEventSeatCounts(supabase, [event.id]),
     // Admins switch these sections off per event, as on the portal event page.
     !unfinished && event.mentors_enabled ? fetchEventPeopleSections(supabase, event.id) : [],
@@ -114,6 +115,7 @@ export default async function EventDetailPage({
     // The viewer, for their own registration state. A preview never registers.
     preview ? null : loadCurrentUser(),
     customEventPage(event.slug),
+    fetchMembershipTypes(supabase, { includeInactive: true }),
   ]);
 
   const now = new Date();
@@ -139,6 +141,7 @@ export default async function EventDetailPage({
       peopleSections={peopleSections}
       sponsors={sponsors}
       participant={participant}
+      membershipTypes={membershipTypes}
       preview={preview}
     />
   );

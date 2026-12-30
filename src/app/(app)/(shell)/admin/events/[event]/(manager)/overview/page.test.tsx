@@ -19,6 +19,7 @@ vi.mock("@/lib/auth/guards", () => ({ requireAdmin: mocks.guard }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.client }));
 vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: { service: true } }));
 vi.mock("@/features/admin/lib/resolve-event-param", () => ({ resolveAdminEventId: mocks.resolve }));
+vi.mock("@/lib/supabase-helpers/memberships", () => ({ fetchMembershipTypes: async () => [] }));
 vi.mock("@/lib/supabase-helpers/events", () => ({ fetchEventById: mocks.event }));
 vi.mock("@/lib/supabase-helpers/event-tickets", () => ({ fetchEventSeatCounts: mocks.seats }));
 vi.mock("@/lib/supabase-helpers/check-ins", () => ({

@@ -32,3 +32,13 @@ it("drops the email settings that moved to the Emails tab, whatever an older doc
   const older = { ...document, formState: { ...defaultFormState, reminder_schedule: "both", decision_messages: { accepted: "not a message" } } };
   expect(parseWorkingDocument(older)).toEqual(document);
 });
+
+it("keeps member prices exactly as typed, defaults them for older documents, and refuses anything but text", () => {
+  const document = { version: 1, formState: { ...defaultFormState, pricing_mode: "paid", tier_prices: { a: "7.", b: "" } }, checkInEvents: [], mentors: [], sponsors: [], applicationTemplate: [] };
+  expect(parseWorkingDocument(document).formState.tier_prices).toEqual({ a: "7.", b: "" });
+  const older = Object.fromEntries(Object.entries(document.formState).filter(([key]) => key !== "tier_prices"));
+  expect(parseWorkingDocument({ ...document, formState: older }).formState.tier_prices).toEqual({});
+  for (const tier_prices of [{ a: 7 }, ["7"], null]) {
+    expect(() => parseWorkingDocument({ ...document, formState: { ...document.formState, tier_prices } })).toThrow("Invalid draft prices.");
+  }
+});

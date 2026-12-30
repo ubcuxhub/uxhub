@@ -2,7 +2,8 @@ import { eventContentProblem, type EventContent } from "../../lib/event-content"
 import { dateLocationIssues, emptyAgendaDay, emptyLocation, type EventDateLocationDraft } from "../../lib/event-date-location";
 import { parseEventDescription, type EventDescription } from "@/lib/event-description";
 import { SHORT_OVERVIEW_MAX_LENGTH, shortOverviewTooLong } from "../../lib/event-overview";
-import { eventSlugError, priceError, suggestedEventSlug, websiteUrlError } from "../../lib/event-configuration";
+import { eventSlugError, priceError, suggestedEventSlug, tierPriceError, tierPriceFieldId, websiteUrlError } from "../../lib/event-configuration";
+import { parseTierPrices } from "@/features/events/lib/tier-prices";
 import {
   ResponseType,
   type CheckInSessionRow,
@@ -37,6 +38,8 @@ export interface EventFormState {
   is_featured: boolean;
   pricing_mode: "legacy" | "free" | "paid";
   pricing_amount: string;
+  /** Member prices as typed, by membership type id. A missing one is 0. */
+  tier_prices: Record<string, string>;
   name: string;
   short_description: string;
   description: string;
@@ -109,6 +112,7 @@ export const defaultFormState: EventFormState = {
   is_featured: false,
   pricing_mode: "free",
   pricing_amount: "0",
+  tier_prices: {},
   name: "",
   short_description: "",
   description: "",
@@ -166,6 +170,7 @@ export function formStateFromEvent(event: EventRow): EventFormState {
     is_featured: event.is_featured,
     pricing_mode: (event.configured_pricing_mode ?? "legacy") as EventFormState["pricing_mode"],
     pricing_amount: String(event.configured_price ?? event.regular_price ?? ""),
+    tier_prices: Object.fromEntries(Object.entries(parseTierPrices(event.tier_prices)).map(([id, price]) => [id, String(price)])),
     name: event.name ?? "",
     short_description: event.short_description ?? "",
     description: event.description ?? "",
@@ -310,6 +315,9 @@ export function validateEventForm(
   if (formState.marketing_mode === "external") add("basics", "event-website", websiteUrlError(formState.marketing_url), !formState.marketing_url);
   if (formState.marketing_mode === "hosted") add("basics", "event-page-slug", eventSlugError(formState.page_slug || (!formState.slug_edited ? suggestedEventSlug(formState.name) : "")), !formState.page_slug && (formState.slug_edited || !formState.name.trim()));
   if (formState.pricing_mode !== "legacy") add("basics", "configured-price", priceError(formState.pricing_mode === "free" ? "0" : formState.pricing_amount), !formState.pricing_amount);
+  if (formState.pricing_mode === "paid") {
+    for (const [id, value] of Object.entries(formState.tier_prices)) add("basics", tierPriceFieldId(id), tierPriceError(value, formState.pricing_amount), !value.trim());
+  }
   if (!formState.max_capacity || !/^\d+$/.test(formState.max_capacity) || !Number.isSafeInteger(Number(formState.max_capacity)) || Number(formState.max_capacity) > 2147483647) add("registration", "event-capacity", "Capacity must be a nonnegative whole number.", !formState.max_capacity);
   const invalidSections = {
     mentors: mentors.some(mentor => !mentor.full_name.trim()),

@@ -1036,6 +1036,7 @@ export type Database = {
           status: Database["public"]["Enums"]["event_status"]
           team_deadline: string | null
           teams_enabled: boolean
+          tier_prices: NonNullable<Json>
           updated_at: string | null
           working_document: Json | null
           working_revision: number
@@ -1094,6 +1095,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["event_status"]
           team_deadline?: string | null
           teams_enabled?: boolean
+          tier_prices?: NonNullable<Json>
           updated_at?: string | null
           working_document?: Json | null
           working_revision?: number
@@ -1150,6 +1152,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["event_status"]
           team_deadline?: string | null
           teams_enabled?: boolean
+          tier_prices?: NonNullable<Json>
           updated_at?: string | null
           working_document?: Json | null
           working_revision?: number
@@ -2357,6 +2360,7 @@ export type Database = {
           status: Database["public"]["Enums"]["event_status"]
           team_deadline: string | null
           teams_enabled: boolean
+          tier_prices: NonNullable<Json>
           updated_at: string | null
           working_document: Json | null
           working_revision: number

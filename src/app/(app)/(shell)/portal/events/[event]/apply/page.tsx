@@ -7,7 +7,9 @@ import {
   formatYearLevel,
 } from "@/features/applications/lib/application-form";
 import { isCanceledEvent } from "@/features/events/lib/event-cancellation";
-import { hasEventEnded } from "@/features/events/lib/event-rules";
+import { eventPriceFor, hasEventEnded } from "@/features/events/lib/event-rules";
+import { applicationFeeNote } from "@/features/events/lib/tier-prices";
+import { getMembershipTermEndsAt } from "@/features/memberships/lib/term";
 import { requireAuth } from "@/lib/auth/guards";
 import { formatEventDate, formatEventTime } from "@/lib/date";
 import { FLAGS } from "@/lib/flags";
@@ -19,6 +21,7 @@ import {
   fetchUserEventApplication,
 } from "@/lib/supabase-helpers/event-applications";
 import { fetchEventBySlug } from "@/lib/supabase-helpers/events";
+import { fetchMembershipTypeById } from "@/lib/supabase-helpers/memberships";
 import { formatUserName } from "@/lib/user-name";
 
 interface ApplyPageProps {
@@ -59,6 +62,11 @@ export default async function ApplyPage({ params }: ApplyPageProps) {
     redirect(eventPath);
   }
 
+  // The fee they'd pay today, from the checkout's rule: it follows their
+  // membership when they confirm, not when they apply.
+  const price = eventPriceFor(event, user, await getMembershipTermEndsAt());
+  const tier = price.isMember ? await fetchMembershipTypeById(supabase, user.membership_type_id!) : null;
+
   const responses = application
     ? await fetchApplicationResponses(supabase, application.id)
     : [];
@@ -85,6 +93,7 @@ export default async function ApplyPage({ params }: ApplyPageProps) {
       window={applicationWindow(event)}
       opensAt={formatDeadline(event.registration_opens_at)}
       closesAt={formatDeadline(event.registration_closes_at)}
+      feeNote={applicationFeeNote(event, price, tier?.name ?? null)}
       submittedAt={formatEventDate(application?.submitted_at ?? null)}
       profile={{
         name: formatUserName(user),

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultFormState } from "./event-form/event-form-schema";
 import { emptyLocation } from "../lib/event-date-location";
 import { plainDescription } from "@/lib/event-description";
@@ -15,7 +15,7 @@ vi.mock("@/components/shared/Hubbo", () => ({ Hubbo: ({ emotion, className }: { 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/features/admin/event-overview-actions", () => ({ loadEventLifecycleCountsAction: vi.fn(async () => ({ registered: 0, memberApplications: 2, paidTickets: 0 })) }));
-vi.mock("@/features/admin/actions", () => ({ recoverAdminEventDraftAction: vi.fn(async () => null), recoverAdminEventMutationAction: vi.fn(async () => null), savePastEventResourcesAction: vi.fn(), loadAdminEventDeletionInfoAction: vi.fn(async () => null), saveAdminEventDraftAction: vi.fn(), saveAdminEventAction: vi.fn(), deleteAdminEventAction: vi.fn(), discardUnusedEventImageAction: vi.fn(), searchAdminEventPeopleAction: vi.fn(async () => []) }));
+vi.mock("@/features/admin/actions", () => ({ recoverAdminEventDraftAction: vi.fn(async () => null), recoverAdminEventMutationAction: vi.fn(async () => null), savePastEventResourcesAction: vi.fn(), loadAdminEventDeletionInfoAction: vi.fn(async () => null), saveAdminEventDraftAction: vi.fn(), saveAdminEventAction: vi.fn(), checkEventPriceChangeAction: vi.fn(async () => null), deleteAdminEventAction: vi.fn(), discardUnusedEventImageAction: vi.fn(), searchAdminEventPeopleAction: vi.fn(async () => []) }));
 
 beforeEach(() => {
   localStorage.clear();
@@ -378,4 +378,87 @@ it("leaves for the event's Overview on Discard and leave", async () => {
   const { dialog } = await clickBackWithUnsavedChanges();
   fireEvent.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
   expect(router.push).toHaveBeenCalledWith("/admin/events/event-1/overview");
+});
+
+describe("price change confirmation", () => {
+  const change = { registered: 12, paidTickets: 8, heldOffers: 3, decisionsReleased: false, paymentsInProgress: 0, lowers: true };
+  // The saved document carries every required field; the event it belongs to is live or a draft.
+  const existing = (status: "active" | "draft") => {
+    const event = { ...publishedEvent, status } as EventRow;
+    const formState = { ...completeDraft.document.formState, pricing_mode: "paid" as const, pricing_amount: "10", page_slug: event.slug!, slug_edited: true, status };
+    return <EventCreateModify eventId={event.id} initialEvent={event} initialDraft={{ ...completeDraft, id: event.id, document: { ...completeDraft.document, formState } }} />;
+  };
+  const setPrice = (value: string) => fireEvent.change(screen.getByLabelText("Non-member price (CAD)"), { target: { value } });
+  const actions = async () => {
+    const { checkEventPriceChangeAction, saveAdminEventAction } = await import("../actions");
+    vi.mocked(saveAdminEventAction).mockResolvedValue({ id: "event-1", revision: 2, checkInSessionIds: ["session-1"], questionIds: [] });
+    return { check: vi.mocked(checkEventPriceChangeAction), save: vi.mocked(saveAdminEventAction) };
+  };
+
+  it("asks before updating, and saves once confirmed", async () => {
+    const { check, save } = await actions();
+    check.mockResolvedValueOnce(change);
+    render(existing("active"));
+    setPrice("5");
+    fireEvent.click(screen.getAllByRole("button", { name: "Update" })[0]);
+    const dialog = within(await screen.findByRole("dialog", { name: "Change the ticket price?" }));
+    expect(check).toHaveBeenCalledWith("event-1", { regular_price: 5, member_price: 0, tier_prices: {} });
+    expect(dialog.getAllByRole("listitem").map(item => item.textContent)).toEqual([
+      "12 people are already registered. They keep their tickets and what they paid.",
+      "8 people have paid for a ticket. They are not refunded automatically.",
+      "3 accepted applicants haven’t confirmed yet. They’ll pay the new price at checkout. Decisions aren’t released yet.",
+    ]);
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Change price" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ event: expect.objectContaining({ configured_price: 5 }) })));
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the edits unsaved when cancelled", async () => {
+    const { check, save } = await actions();
+    check.mockResolvedValueOnce(change);
+    render(existing("active"));
+    setPrice("5");
+    fireEvent.click(screen.getAllByRole("button", { name: "Update" })[0]);
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Change the ticket price?" })).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Non-member price (CAD)")).toHaveProperty("value", "5");
+    expect(screen.getByText(/Unsaved changes/)).toBeTruthy();
+    await waitFor(() => expectActionsDisabled("Update", false));
+  });
+
+  it("asks before publishing a draft at a new price too", async () => {
+    const { check, save } = await actions();
+    check.mockResolvedValueOnce({ ...change, lowers: false });
+    render(existing("draft"));
+    setPrice("15");
+    fireEvent.keyDown(screen.getAllByRole("button", { name: "Publish" })[0], { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: /Publish now/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Change the ticket price?" }));
+    expect(dialog.queryByText(/refunded/)).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Change price" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ event: expect.objectContaining({ status: "active", configured_price: 15 }) })));
+  });
+
+  it("saves without asking when the server finds nobody affected", async () => {
+    const { check, save } = await actions();
+    check.mockResolvedValueOnce(null);
+    render(existing("active"));
+    setPrice("5");
+    fireEvent.click(screen.getAllByRole("button", { name: "Update" })[0]);
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(screen.queryByRole("dialog", { name: "Change the ticket price?" })).toBeNull();
+  });
+
+  it("saves nothing when it can't tell who is affected", async () => {
+    const { check, save } = await actions();
+    check.mockRejectedValueOnce(new Error("offline"));
+    render(existing("active"));
+    setPrice("5");
+    fireEvent.click(screen.getAllByRole("button", { name: "Update" })[0]);
+    expect((await screen.findAllByText(/Couldn’t check who the new price affects/)).length).toBeGreaterThan(0);
+    expect(save).not.toHaveBeenCalled();
+  });
 });

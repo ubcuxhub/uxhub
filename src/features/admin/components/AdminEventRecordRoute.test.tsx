@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound, redirect: mocks.redirect }));
 vi.mock("@/lib/auth/guards", () => ({ requireAdmin: mocks.requireAdmin }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => ({})) }));
+vi.mock("@/lib/supabase-helpers/memberships", () => ({ fetchMembershipTypes: async () => [] }));
 vi.mock("@/lib/supabase-helpers/events", () => ({
   fetchEventById: mocks.fetchEventById,
   fetchEventBySlug: mocks.fetchEventBySlug,

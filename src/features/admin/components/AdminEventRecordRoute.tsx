@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { fetchCheckInStatuses } from "@/lib/supabase-helpers/check-ins";
 import { fetchEventApplicationStatusCounts } from "@/lib/supabase-helpers/event-applications";
 import { fetchEventSeatCounts } from "@/lib/supabase-helpers/event-tickets";
+import { fetchMembershipTypes } from "@/lib/supabase-helpers/memberships";
 import { fetchEventById } from "@/lib/supabase-helpers/events";
 
 /**
@@ -27,11 +28,12 @@ export async function AdminEventRecordRoute({ eventParam }: { eventParam: string
   const eventId = await findAdminEventId(supabase, eventParam);
   if (!eventId) return <RecordNotFound noun="event" />;
 
-  const [event, seatCounts, applications, checkIns] = await Promise.all([
+  const [event, seatCounts, applications, checkIns, membershipTypes] = await Promise.all([
     fetchEventById(supabase, eventId),
     fetchEventSeatCounts(supabase, [eventId]),
     fetchEventApplicationStatusCounts(supabase, eventId),
     fetchCheckInStatuses(supabase, eventId),
+    fetchMembershipTypes(supabase, { includeInactive: true }),
   ]);
   if (!event) return <RecordNotFound noun="event" />;
 
@@ -45,6 +47,7 @@ export async function AdminEventRecordRoute({ eventParam }: { eventParam: string
         heldOffers: seats?.heldOffers ?? 0,
         seatsLeft: seats?.seatsLeft ?? event.max_capacity,
       }}
+      membershipTypes={membershipTypes}
       checkedIn={countCheckedInTickets(checkIns)}
       applications={event.requires_application ? applications : null}
       now={new Date().toISOString()}

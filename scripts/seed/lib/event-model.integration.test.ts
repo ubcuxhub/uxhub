@@ -28,7 +28,6 @@ describe("seed conversion with real pricing and durable question guards", () => 
     const ticket = await db.from("event_tickets").insert({ event_id: event.id, user_id: user.id, purchase_id: purchase.data.id });
     if (ticket.error) throw ticket.error;
     const pricing = { configured_pricing_mode: "free", configured_price: 0, regular_price: 0, member_price: 0 };
-    expect((await db.from("events").update(pricing).eq("id", event.id)).error?.message).toMatch(/locked/);
     expect(await prepareLegacySeedPricing(db, [seed], [fixture], { ...options, dryRun: true })).toBe(1);
     expect((await db.from("event_tickets").select("id").eq("event_id", event.id)).data).toHaveLength(1);
     expect(await prepareLegacySeedPricing(db, [seed], [fixture], options)).toBe(1);

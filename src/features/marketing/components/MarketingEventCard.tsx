@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { isCanceledEvent } from "@/features/events/lib/event-cancellation";
+import { parseTierPrices } from "@/features/events/lib/tier-prices";
 import { formatEventDate } from "@/lib/date";
 import { formatDollars, formatPrice } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,9 @@ export function MarketingEventCard({ event, href, external, onClick, className }
   const locationDisplay = [event.location_building, event.location_room]
     .filter(Boolean)
     .join(" ");
+
+  // This card doesn't know the memberships by name, so it only says that their prices differ.
+  const pricesVary = Object.values(parseTierPrices(event.tier_prices)).some((price) => price !== event.member_price);
 
   return (
     <Card
@@ -86,7 +90,9 @@ export function MarketingEventCard({ event, href, external, onClick, className }
         ) : (
           <div className="text-small font-medium text-foreground">
             {formatPrice(Number(event.regular_price))}
-            {event.member_price !== event.regular_price && (
+            {pricesVary ? (
+              <span className="ml-1 font-normal text-muted-foreground">/ member prices vary</span>
+            ) : event.member_price !== event.regular_price && (
               <span className="ml-1 font-normal text-muted-foreground">
                 / {formatDollars(Number(event.member_price ?? 0))} member
               </span>

@@ -23,10 +23,11 @@ vi.mock("@/features/admin/actions", () => ({
     checkInSessionIds: [],
     questionIds: [],
   })),
+  checkEventPriceChangeAction: vi.fn(async () => null),
   deleteAdminEventAction: vi.fn(),
   discardUnusedEventImageAction: vi.fn(),
 }));
-import { saveAdminEventAction, saveAdminEventDraftAction } from "@/features/admin/actions";
+import { checkEventPriceChangeAction, saveAdminEventAction, saveAdminEventDraftAction } from "@/features/admin/actions";
 
 beforeEach(() => {
   localStorage.clear();
@@ -387,6 +388,44 @@ describe("event configuration editing", () => {
     const { result } = renderHook(() => useEventForm({ eventId: event.id, initialEvent: { ...event, configured_slug: "scheduled-event", configured_slug_edited: false } }));
     act(() => result.current.handleFieldChange("name", "Renamed Event"));
     expect(result.current.formState.page_slug).toBe("renamed-event");
+  });
+  it("loads saved member prices and sends them back with a paid save, or none with a free one", async () => {
+    const priced = { ...event, regular_price: 10, member_price: 0, configured_pricing_mode: "paid", configured_price: 10, tier_prices: { a: 7 } };
+    const { result } = renderHook(() => useEventForm({ eventId: event.id, initialEvent: priced }));
+    expect(result.current.formState.tier_prices).toEqual({ a: "7" });
+    act(() => { fillComplete(result.current); result.current.handleFieldChange("pricing_mode", "paid"); result.current.handleFieldChange("pricing_amount", "10"); result.current.handleFieldChange("tier_prices", { a: "7", b: "2.50" }); });
+    await act(async () => { await result.current.handleSaveDraft(false); });
+    expect(saveAdminEventAction).toHaveBeenLastCalledWith(expect.objectContaining({ event: expect.objectContaining({ configured_price: 10, tier_prices: { a: 7, b: 2.5 } }) }));
+    act(() => result.current.handleFieldChange("pricing_mode", "free"));
+    await act(async () => { await result.current.handleSaveDraft(false); });
+    expect(saveAdminEventAction).toHaveBeenLastCalledWith(expect.objectContaining({ event: expect.objectContaining({ configured_price: 0, tier_prices: {} }) }));
+  });
+  it("checks who a price change affects only when a save changes a price, on every kind of save", async () => {
+    const priced = { ...event, status: "draft" as const, publish_at: null, regular_price: 10, member_price: 0, configured_pricing_mode: "paid", configured_price: 10, tier_prices: { a: 7 } };
+    const change = { registered: 1, paidTickets: 0, heldOffers: 0, decisionsReleased: true, paymentsInProgress: 0, lowers: false };
+    const { result } = renderHook(() => useEventForm({ eventId: event.id, initialEvent: priced }));
+    act(() => { fillComplete(result.current); result.current.handleFieldChange("pricing_mode", "paid"); result.current.handleFieldChange("pricing_amount", "10.00"); result.current.handleFieldChange("tier_prices", { a: "7.0" }); });
+    await act(async () => { expect(await result.current.handleSaveDraft(false)).toBe(true); });
+    expect(checkEventPriceChangeAction).not.toHaveBeenCalled();
+
+    act(() => result.current.handleFieldChange("tier_prices", { a: "8" }));
+    vi.mocked(saveAdminEventAction).mockClear();
+    for (const save of [
+      () => result.current.handleSaveDraft(false),
+      () => result.current.handlePublication("publish"),
+      () => result.current.handlePublication("schedule", "2099-07-01T09:00"),
+    ]) {
+      vi.mocked(checkEventPriceChangeAction).mockResolvedValueOnce(change);
+      let saved: Promise<boolean>;
+      await act(async () => { saved = save(); });
+      expect(result.current.priceChange.pending).toEqual(change);
+      await act(async () => { result.current.priceChange.answer(false); expect(await saved).toBe(false); });
+      expect(result.current.priceChange.pending).toBeNull();
+      expect(result.current.isSubmitting).toBe(false);
+      expect(result.current.formState).toMatchObject({ status: "draft", tier_prices: { a: "8" } });
+    }
+    expect(checkEventPriceChangeAction).toHaveBeenCalledTimes(3);
+    expect(saveAdminEventAction).not.toHaveBeenCalled();
   });
   it("hydrates saved configuration and preserves both legacy effective amounts", () => {
     const { result } = renderHook(() => useEventForm({ eventId: event.id, initialEvent: { ...event, slug: "original", regular_price: 20, member_price: 5, configured_pricing_mode: "paid", configured_price: 12.5, configured_marketing_mode: "external", configured_marketing_url: "https://devpost.com/design", configured_slug: "saved-url", is_featured: true } }));

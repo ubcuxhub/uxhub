@@ -1,5 +1,6 @@
 import type { EventState } from "@/features/events/lib/event-states";
 import type { PublicEventAction } from "@/features/events/lib/public-event-action";
+import type { PricedTier } from "@/features/events/lib/tier-prices";
 import type { EventRow } from "@/lib/supabase/models";
 import type { EventParticipantContent } from "@/lib/supabase-helpers/event-agenda";
 import type { EventPeopleSection } from "@/lib/supabase-helpers/event-people";
@@ -17,5 +18,7 @@ export interface EventMarketingPageProps {
   peopleSections: EventPeopleSection[];
   sponsors: Awaited<ReturnType<typeof fetchEventSponsors>>;
   participant: EventParticipantContent;
+  /** Every membership, to name the ones the event prices apart. */
+  membershipTypes: PricedTier[];
   preview: boolean;
 }

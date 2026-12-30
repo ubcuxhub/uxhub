@@ -600,7 +600,7 @@ async function checkoutEventTicket(
   if (!initialized.created) return { purchaseId: purchase.id, resolution: "processing" } as const;
   if (purchase.amount_cents === 0) throw new Error("Free registration was not committed atomically.");
 
-  // The database snapshot locks pricing before any external payment request.
+  // The purchase's amount is a snapshot: a later price change can't alter it.
   // Free registration never creates a Square customer or touches a card.
   let customerId: string;
   try {

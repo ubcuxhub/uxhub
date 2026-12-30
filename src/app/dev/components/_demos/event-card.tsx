@@ -152,6 +152,7 @@ const EVENT: EventRow = {
   registration_closes_at: null,
   registration_opens_at: null,
   regular_price: 25,
+  tier_prices: {},
   requires_application: true,
   short_description: "A 24-hour design sprint with mentors from industry.",
   slug: "uxathon-2026",

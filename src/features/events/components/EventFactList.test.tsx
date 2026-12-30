@@ -25,15 +25,29 @@ describe("EventFactList", () => {
 });
 
 describe("priceFact", () => {
+  const tiers = [
+    { id: "e", name: "explorer", active: true },
+    { id: "i", name: "innovator", active: true },
+    { id: "n", name: "nonUbc", active: true },
+  ];
+
+  it("gives the price per group when memberships pay different ones", () => {
+    expect(priceFact({ regular_price: 10, member_price: 0, tier_prices: { e: 7 } }, tiers)).toEqual({
+      value: "$10.00",
+      detail: "Free for Innovator and Non UBC members · $7.00 for Explorer members",
+    });
+  });
+
+
   it("shows the member price only when it differs", () => {
-    expect(priceFact(10, 0)).toEqual({ value: "$10.00", detail: "Free for UX Hub members" });
-    expect(priceFact(10, 5)).toEqual({ value: "$10.00", detail: "$5.00 for UX Hub members" });
-    expect(priceFact(0, 0)).toEqual({ value: "Free", detail: undefined });
-    expect(priceFact(8, null)).toEqual({ value: "$8.00", detail: undefined });
+    expect(priceFact({ regular_price: 10, member_price: 0, tier_prices: {} }, tiers)).toEqual({ value: "$10.00", detail: "Free for UX Hub members" });
+    expect(priceFact({ regular_price: 10, member_price: 5, tier_prices: {} }, tiers)).toEqual({ value: "$10.00", detail: "$5.00 for UX Hub members" });
+    expect(priceFact({ regular_price: 0, member_price: 0, tier_prices: {} }, tiers)).toEqual({ value: "Free", detail: undefined });
+    expect(priceFact({ regular_price: 8, member_price: null, tier_prices: {} }, tiers)).toEqual({ value: "$8.00", detail: undefined });
   });
 
   it("says so when the price isn't set", () => {
-    expect(priceFact(null, 0)).toEqual({ value: "Price to be confirmed" });
+    expect(priceFact({ regular_price: null, member_price: 0, tier_prices: {} }, tiers)).toEqual({ value: "Price to be confirmed" });
   });
 });
 

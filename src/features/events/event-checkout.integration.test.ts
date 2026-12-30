@@ -79,7 +79,7 @@ describe("operational event checkout", () => {
     }
   }));
 
-  it("rejects stale/forged quotes and locks the snapshot against concurrent repricing", () => withFixtures(async f => {
+  it("rejects stale/forged quotes and keeps the snapshot through concurrent repricing", () => withFixtures(async f => {
     const event = await f.createEvent(pricing);
     const user = await f.createUser();
     const input = { eventId: event.id, userId: user.id, idempotencyKey: `quote-${f.tag}`, freeOnly: false, expectedAmountCents: 1250 };
@@ -89,11 +89,12 @@ describe("operational event checkout", () => {
       initializeEventCheckout(f.supabase, input),
       f.supabase.from("events").update({ configured_price: 15 }).eq("id", event.id),
     ]);
+    expect(edit.error).toBeNull();
     if (checkout.purchase_id) {
-      expect(edit.error?.message).toMatch(/Pricing is locked/);
       expect(checkout.amount_cents).toBe(1250);
+      // The same attempt still means the price it started with.
+      expect(await initializeEventCheckout(f.supabase, input)).toMatchObject({ purchase_id: checkout.purchase_id, amount_cents: 1250, created: false });
     } else {
-      expect(edit.error).toBeNull();
       expect(checkout.failure_reason).toBe("PRICE_CHANGED");
     }
   }));

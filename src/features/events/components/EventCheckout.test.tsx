@@ -9,8 +9,8 @@ const context = vi.hoisted(() => ({ membershipTermEndsAt: null as string | null 
 vi.mock("@/lib/auth/user-context", () => ({ useUser: () => context }));
 vi.mock("@/components/shared/FlowDialog", () => ({ useFlowDialog: () => ({ close: vi.fn() }) }));
 vi.mock("@/components/shared/CheckoutLayout", () => ({
-  CheckoutLayout: ({ price, notice, payment }: { price: number; notice?: ReactNode; payment: { disabled?: boolean; disabledMessage?: string | null } }) => (
-    <div><div role="status">{price}</div>{notice}<button disabled={payment.disabled}>Checkout</button><span>{payment.disabledMessage}</span></div>
+  CheckoutLayout: ({ price, item, notice, payment }: { price: number; item: { details: string }; notice?: ReactNode; payment: { disabled?: boolean; disabledMessage?: string | null } }) => (
+    <div><div role="status">{price}</div><p>{item.details}</p>{notice}<button disabled={payment.disabled}>Checkout</button><span>{payment.disabledMessage}</span></div>
   ),
 }));
 afterEach(() => { cleanup(); context.membershipTermEndsAt = null; });
@@ -26,6 +26,18 @@ it.each([
   const user = { membership_type_id: "tier", membership_expires_at: expiry } as UserInfoRow;
   render(<EventCheckout disabledMessage={null} event={event} formattedDate={null} slug="sprint" user={user} />);
   expect(screen.getByRole("status").textContent).toBe(String(expected));
+});
+
+it.each([
+  [0, true],
+  [7, true],
+  [12.5, false],
+] as const)("quotes a membership's own $%s, saying a member price applied only when it's lower: %s", (price, applied) => {
+  const event = { name: "UXathon", pricing_policy: "figma", member_price: 0, regular_price: 12.5, tier_prices: { tier: price } } as unknown as EventRow;
+  const user = { membership_type_id: "tier", membership_expires_at: "2099-01-01" } as UserInfoRow;
+  render(<EventCheckout disabledMessage={null} event={event} formattedDate={null} slug="uxathon" user={user} />);
+  expect(screen.getByRole("status").textContent).toBe(String(price));
+  expect(Boolean(screen.queryByText("Member price applied"))).toBe(applied);
 });
 
 // A draft gets the checkout a member gets; the database refuses a paid one.
