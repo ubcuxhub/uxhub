@@ -13,9 +13,10 @@ import {
   completeApplicationEmail,
   releaseApplicationEmails,
 } from "@/lib/supabase-helpers/application-emails";
-import { fetchEventEmailStatus, saveApplicationReceivedEnabled, saveEventEmailMessage } from "@/lib/supabase-helpers/event-emails";
+import { fetchEventEmailStatus } from "@/lib/supabase-helpers/event-emails";
 import { plainDescription } from "@/lib/event-description";
 import type { Database } from "@/lib/supabase/database.types";
+import { changeEventEmail } from "@/test/event-emails";
 import { clientAs, createIntegrationClient, withFixtures, type Fixtures } from "@/test/integration";
 
 vi.mock("server-only", () => ({}));
@@ -178,10 +179,10 @@ describe("the application received email", () => {
   it("carries the event's message, as it is when each one sends", () =>
     withFixtures(async (fixtures) => {
       const event = await applicationEvent(fixtures, null);
-      await saveEventEmailMessage(db, event.id, "received", plainDescription("Questions? Ask us"), null);
+      await changeEventEmail(db, event.id, "received", { message: plainDescription("Questions? Ask us") });
       mocks.sendEmail.mockRejectedValueOnce(new mocks.EmailSendError("daily_quota_exceeded"));
       await sendNow(event, await apply(fixtures, event));
-      await saveEventEmailMessage(db, event.id, "received", plainDescription("Join the Discord"), plainDescription("Questions? Ask us") as never);
+      await changeEventEmail(db, event.id, "received", { message: plainDescription("Join the Discord") });
       expect(await runJob()).toMatchObject({ sent: 1 });
       const [[first], [retry]] = mocks.sendEmail.mock.calls;
       expect(first.html).toContain("Questions? Ask us");
@@ -189,7 +190,7 @@ describe("the application received email", () => {
       expect(retry.html).not.toContain("Questions? Ask us");
 
       // Malformed: the standard email goes, first time and on a retry.
-      await saveEventEmailMessage(db, event.id, "received", { oops: true } as never, plainDescription("Join the Discord") as never);
+      await changeEventEmail(db, event.id, "received", { message: { oops: true } as never });
       mocks.sendEmail.mockRejectedValueOnce(new mocks.EmailSendError("daily_quota_exceeded"));
       await sendNow(event, await apply(fixtures, event));
       expect(await runJob()).toMatchObject({ sent: 1 });
@@ -199,7 +200,7 @@ describe("the application received email", () => {
       }
     }));
 
-  it("stops while switched off, and never emails those who applied then", () =>
+  it("stops while switched off, and never sends the backlog", () =>
     withFixtures(async (fixtures) => {
       const event = await applicationEvent(fixtures, null);
       const counts = async () => (await fetchEventEmailStatus(db, event.id)).received;
@@ -208,7 +209,7 @@ describe("the application received email", () => {
       await queue(waiting.applicationId);
       expect(await counts()).toEqual({ sent: 1, waiting: 1, failed: 0 });
 
-      await saveApplicationReceivedEnabled(db, event.id, false, true);
+      await changeEventEmail(db, event.id, "received", { enabled: false });
       const during = await apply(fixtures, event);
       await sendNow(event, during);
       expect(await runJob()).toMatchObject({ claimed: 0 });
@@ -218,11 +219,30 @@ describe("the application received email", () => {
       expect(await counts()).toEqual({ sent: 1, waiting: 0, failed: 0 });
       await update(waiting.applicationId, { submitted_at: at(-hour) });
 
-      // On again: the one that was already waiting resumes, and nobody else.
-      await saveApplicationReceivedEnabled(db, event.id, true, false);
-      expect((await claimDue()).map((claim) => claim.applicationId)).toEqual([waiting.applicationId]);
+      // On again: only people who apply from here on.
+      await changeEventEmail(db, event.id, "received", { enabled: true });
+      expect(await claimDue()).toEqual([]);
+      await sendNow(event, during);
+      expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+      expect(await counts()).toEqual({ sent: 1, waiting: 0, failed: 0 });
       await sendNow(event, await apply(fixtures, event));
       expect(mocks.sendEmail).toHaveBeenCalledTimes(2);
+    }));
+
+  it("isn't sent once switched off between the job's claim and its send", () =>
+    withFixtures(async (fixtures) => {
+      const event = await applicationEvent(fixtures, null);
+      await queue((await apply(fixtures, event)).applicationId);
+      await queue((await apply(fixtures, event)).applicationId);
+      // Off and on again in the middle of the batch: the second was backlog by then.
+      mocks.sendEmail.mockImplementationOnce(async () => {
+        await changeEventEmail(db, event.id, "received", { enabled: false });
+        await changeEventEmail(db, event.id, "received", { enabled: true });
+        return true;
+      });
+      expect(await runJob()).toEqual({ claimed: 2, sent: 1, failed: 0, released: 1 });
+      expect(await runJob()).toMatchObject({ claimed: 0 });
+      expect((await fetchEventEmailStatus(db, event.id)).received).toEqual({ sent: 1, waiting: 0, failed: 0 });
     }));
 
   it("isn't sent by the job when the first send worked, or while it is under way", () =>

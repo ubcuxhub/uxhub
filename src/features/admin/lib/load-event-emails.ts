@@ -2,16 +2,18 @@ import "server-only";
 
 import { cache } from "react";
 
+import { getBulkEmailDailyCap } from "@/lib/email/bulk-cap";
 import { FLAGS } from "@/lib/flags";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { fetchEventApplicationSettings } from "@/lib/supabase-helpers/event-application-settings";
 import { fetchEventEmailSettings, fetchEventEmailStatus } from "@/lib/supabase-helpers/event-emails";
-import { isReminderSchedule } from "@/lib/supabase-helpers/event-reminders";
+import { fetchEventReminderChoice } from "@/lib/supabase-helpers/event-reminders";
+import { fetchEventSeatCounts } from "@/lib/supabase-helpers/event-tickets";
 import { fetchEventById } from "@/lib/supabase-helpers/events";
 
 import { eventEmailContext } from "./event-email-preview";
-import { eventEmailMessages, eventEmailRows, eventEmailsLocked, eventEmailsNotice } from "./event-emails";
+import { eventEmailRows, eventEmailSettings, eventEmailsLocked, eventEmailsNotice, reminderCapWarning } from "./event-emails";
 
 /**
  * What the Emails tab shows of an event, or null when there is no such event.
@@ -21,30 +23,33 @@ import { eventEmailMessages, eventEmailRows, eventEmailsLocked, eventEmailsNotic
  */
 export const loadEventEmails = cache(async (eventId: string) => {
   const supabase = await createClient();
-  const [event, settings, emailSettings, status] = await Promise.all([
+  const [event, applicationSettings, emailSettings, reminder, status, seats] = await Promise.all([
     fetchEventById(supabase, eventId),
     fetchEventApplicationSettings(supabase, eventId),
     fetchEventEmailSettings(supabaseAdmin, eventId),
+    fetchEventReminderChoice(supabaseAdmin, eventId),
     fetchEventEmailStatus(supabaseAdmin, eventId),
+    fetchEventSeatCounts(supabase, [eventId]),
   ]);
   if (!event) return null;
 
   const now = new Date();
-  const applicationReceived = emailSettings?.application_received_enabled ?? true;
+  const settings = eventEmailSettings(applicationSettings?.decision_messages, emailSettings, reminder);
   return {
-    context: eventEmailContext(event, settings, now),
+    context: eventEmailContext(event, applicationSettings, now),
     /** Only the emails this event can send. */
     rows: eventEmailRows({
       event,
-      decisionsReleaseAt: settings?.decisions_release_at ?? null,
-      applicationReceived,
+      decisionsReleaseAt: applicationSettings?.decisions_release_at ?? null,
+      settings,
       status,
       studentEvents: FLAGS.studentEvents,
       now,
     }),
-    messages: eventEmailMessages(settings?.decision_messages, emailSettings?.messages),
-    reminderSchedule: isReminderSchedule(event.reminder_schedule) ? event.reminder_schedule : ("off" as const),
-    applicationReceived,
+    settings,
+    capWarning: reminderCapWarning(seats.get(eventId)?.tickets ?? 0, getBulkEmailDailyCap()),
+    /** So the server and the browser agree on which reminder times have passed. */
+    now: now.getTime(),
     notice: eventEmailsNotice(event, FLAGS.studentEvents, now),
     locked: eventEmailsLocked(event, now),
   };

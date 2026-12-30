@@ -682,17 +682,26 @@ export type Database = {
           application_received_enabled: boolean
           event_id: string
           messages: NonNullable<Json>
+          reminder_times: string[] | null
+          reminders_since: NonNullable<Json>
+          switched_off: string[]
         }
         ComputedFields: never
         Insert: {
-          application_received_enabled?: boolean
+          application_received_enabled?: never
           event_id: string
           messages?: NonNullable<Json>
+          reminder_times?: string[] | null
+          reminders_since?: NonNullable<Json>
+          switched_off?: string[]
         }
         Update: {
-          application_received_enabled?: boolean
+          application_received_enabled?: never
           event_id?: string
           messages?: NonNullable<Json>
+          reminder_times?: string[] | null
+          reminders_since?: NonNullable<Json>
+          switched_off?: string[]
         }
         Relationships: [
           {
@@ -1819,7 +1828,12 @@ export type Database = {
         }[]
       }
       claim_event_reminders: {
-        Args: { p_daily_cap?: number; p_event_ids?: string[]; p_limit?: number }
+        Args: {
+          p_daily_cap?: number
+          p_event_ids?: string[]
+          p_kinds?: string[]
+          p_limit?: number
+        }
         Returns: {
           attempts: number
           email: string
@@ -1864,6 +1878,7 @@ export type Database = {
           square_refund_id: string
         }[]
       }
+      claimed_email_still_on: { Args: { p_claim_id: string }; Returns: boolean }
       complete_application_email: {
         Args: { p_delivery_id: string; p_error_code?: string; p_sent: boolean }
         Returns: number
@@ -2005,6 +2020,14 @@ export type Database = {
           blocked_count: number
           blocked_event_ids: string[]
           overdue_count: number
+        }[]
+      }
+      event_reminder_choice: {
+        Args: { p_event_id: string }
+        Returns: {
+          enabled: boolean
+          since: Json
+          times: string[]
         }[]
       }
       event_seat_counts: {
@@ -2247,6 +2270,17 @@ export type Database = {
           p_expected: Json
           p_kind: string
           p_message: Json
+        }
+        Returns: boolean
+      }
+      save_event_email: {
+        Args: {
+          p_email: string
+          p_enabled: boolean
+          p_event_id: string
+          p_expected: Json
+          p_message: Json
+          p_times: string[]
         }
         Returns: boolean
       }

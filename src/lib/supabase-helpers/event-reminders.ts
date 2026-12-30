@@ -11,19 +11,41 @@ import type { DbClient } from "./types";
  * only way in, and only for the service role.
  */
 
-/** An event's `reminder_schedule`: which reminders its ticket holders get. */
-export type ReminderSchedule = "off" | "1d" | "2h" | "both";
+/** When reminders can go out, earliest first, as hours before the event starts. */
+export const REMINDER_LEAD_HOURS = { "1w": 168, "3d": 72, "1d": 24, "2h": 2 } as const;
 
-export const REMINDER_SCHEDULES: readonly ReminderSchedule[] = ["off", "1d", "2h", "both"];
+export type EventReminderKind = keyof typeof REMINDER_LEAD_HOURS;
 
-export function isReminderSchedule(value: unknown): value is ReminderSchedule {
-  return typeof value === "string" && (REMINDER_SCHEDULES as readonly string[]).includes(value);
+export const EVENT_REMINDER_KINDS = Object.keys(REMINDER_LEAD_HOURS) as EventReminderKind[];
+
+export function isEventReminderKind(value: unknown): value is EventReminderKind {
+  return (EVENT_REMINDER_KINDS as readonly unknown[]).includes(value);
 }
 
-/** One reminder: a day before the event starts, or two hours before. */
-export type EventReminderKind = "1d" | "2h";
+/** Which reminders an event's ticket holders get. */
+export interface EventReminderChoice {
+  enabled: boolean;
+  /** Earliest first, never empty, and kept while reminders are off. */
+  times: EventReminderKind[];
+  /**
+   * When each time was ticked, or reminders switched on, whichever is later. A
+   * reminder that should have gone out before then isn't sent. No entry: it was
+   * on from the start.
+   */
+  since: Partial<Record<EventReminderKind, string>>;
+}
 
-const KINDS: readonly string[] = ["1d", "2h"] satisfies EventReminderKind[];
+/** Service role only, like the rest of the event's email settings. */
+export async function fetchEventReminderChoice(serviceClient: DbClient, eventId: string): Promise<EventReminderChoice> {
+  const { data, error } = await serviceClient.rpc("event_reminder_choice", { p_event_id: eventId });
+  if (error) throw error;
+  const row = data?.[0];
+  return {
+    enabled: row?.enabled ?? false,
+    times: (row?.times ?? ["1d"]).filter(isEventReminderKind),
+    since: (row?.since ?? {}) as EventReminderChoice["since"],
+  };
+}
 
 export interface ClaimedEventReminder {
   sendId: string;
@@ -75,17 +97,19 @@ export async function claimEventReminders(
 ): Promise<ClaimedEventReminder[]> {
   const { data, error } = await serviceClient.rpc("claim_event_reminders", {
     p_limit: limit,
+    // The function returns only the times it is asked for.
+    p_kinds: EVENT_REMINDER_KINDS,
     ...(eventIds ? { p_event_ids: eventIds } : {}),
     ...(dailyCap === null ? {} : { p_daily_cap: dailyCap }),
   });
   if (error) throw error;
 
   return (data ?? []).flatMap((row) => {
-    if (!KINDS.includes(row.kind) || !row.starts_at) return [];
+    if (!isEventReminderKind(row.kind) || !row.starts_at) return [];
     return [
       {
         sendId: row.send_id,
-        kind: row.kind as EventReminderKind,
+        kind: row.kind,
         attempts: row.attempts,
         ticketId: row.ticket_id,
         eventId: row.event_id,

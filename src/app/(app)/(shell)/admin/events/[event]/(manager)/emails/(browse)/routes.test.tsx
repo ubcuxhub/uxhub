@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   settings: vi.fn(),
   emailSettings: vi.fn(),
   status: vi.fn(),
+  reminder: vi.fn(),
+  seats: vi.fn(),
   used: vi.fn(),
   list: () => null,
   frame: () => null,
@@ -24,7 +26,9 @@ vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: "service" }));
 vi.mock("@/features/admin/lib/resolve-event-param", () => ({ resolveAdminEventId: mocks.resolve }));
 vi.mock("@/lib/supabase-helpers/events", () => ({ fetchEventById: mocks.event, fetchEventBySlug: mocks.slug }));
 vi.mock("@/lib/supabase-helpers/event-application-settings", () => ({ fetchEventApplicationSettings: mocks.settings }));
-vi.mock("@/lib/supabase-helpers/event-emails", () => ({ fetchEventEmailSettings: mocks.emailSettings, fetchEventEmailStatus: mocks.status, fetchBulkEmailsUsedToday: mocks.used }));
+vi.mock("@/lib/supabase-helpers/event-reminders", async (original) => ({ ...(await original<object>()), fetchEventReminderChoice: mocks.reminder }));
+vi.mock("@/lib/supabase-helpers/event-tickets", () => ({ fetchEventSeatCounts: mocks.seats }));
+vi.mock("@/lib/supabase-helpers/event-emails", async (original) => ({ ...(await original<object>()), fetchEventEmailSettings: mocks.emailSettings, fetchEventEmailStatus: mocks.status, fetchBulkEmailsUsedToday: mocks.used }));
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
 vi.mock("@/features/admin/components/event-manager/EventEmails", () => ({ EventEmails: mocks.list }));
 vi.mock("@/features/admin/components/event-manager/EventEmailsProvider", () => ({ EventEmailsProvider: () => null }));
@@ -50,18 +54,20 @@ beforeEach(() => {
   mocks.slug.mockResolvedValue({ id: ID });
   mocks.event.mockResolvedValue({
     id: ID, name: "Event", slug: "old", configured_slug: "new", status: "draft", canceled_at: null,
-    starts_at: null, ends_at: null, requires_application: false, reminder_schedule: "2h",
+    starts_at: null, ends_at: null, requires_application: false,
   });
   mocks.settings.mockResolvedValue({ confirmation_deadline: "2027-01-08T00:00:00+00:00", decision_messages: {} });
   mocks.emailSettings.mockResolvedValue(null);
   mocks.status.mockResolvedValue({ registration_confirmed: none, event_reminder: none, refund_issued: none });
   mocks.used.mockResolvedValue(3);
+  mocks.reminder.mockResolvedValue({ enabled: true, times: ["1w", "2h"], since: {} });
+  mocks.seats.mockResolvedValue(new Map([[ID, { tickets: 71 }]]));
 });
 
 it("authorizes every route component before any fetch", async () => {
   mocks.guard.mockRejectedValue(new Error("Denied"));
   for (const render of [layout, page, () => email("event_reminder")]) await expect(render()).rejects.toThrow("Denied");
-  for (const fetch of [mocks.client, mocks.resolve, mocks.event, mocks.emailSettings, mocks.status, mocks.used]) expect(fetch).not.toHaveBeenCalled();
+  for (const fetch of [mocks.client, mocks.resolve, mocks.event, mocks.emailSettings, mocks.status, mocks.used, mocks.reminder, mocks.seats]) expect(fetch).not.toHaveBeenCalled();
 });
 
 it("lists the emails around the open one, reading the counts with the service role", async () => {
@@ -80,9 +86,8 @@ it("opens an email with what it needs", async () => {
     email: "event_reminder",
     title: "Event reminder",
     context: { event: { name: "Event" }, slug: "new", confirmationDeadline: "2027-01-08T00:00:00.000Z" },
-    message: { message: null, version: "null" },
-    applicationReceived: true,
-    reminderSchedule: "2h",
+    setting: { enabled: true, message: null, reminder: { times: ["1w", "2h"] } },
+    capWarning: expect.stringMatching(/^This event has 71 attendees/),
     locked: false,
   });
 });

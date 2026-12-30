@@ -7,6 +7,7 @@ import {
   MAX_APPLICATION_EMAIL_ATTEMPTS,
   releaseApplicationEmails,
 } from "@/lib/supabase-helpers/application-emails";
+import { isClaimedEmailStillOn } from "@/lib/supabase-helpers/event-emails";
 
 import { runEmailDeliveryCron } from "../email-delivery-cron";
 
@@ -35,6 +36,7 @@ export function POST(request: Request) {
       applicationId: claim.applicationId,
       kind: claim.kind,
     }),
+    stillOn: (id) => isClaimedEmailStillOn(supabaseAdmin, id),
     render: (claim, origin) =>
       renderApplicationEmail({
         kind: claim.kind,

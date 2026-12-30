@@ -10,14 +10,15 @@ import type { EventEmailsClient } from "@/features/admin/components/event-manage
 import { eventEmailContext } from "@/features/admin/lib/event-email-preview";
 import {
   describeBulkUsage,
-  eventEmailMessages,
   eventEmailRows,
+  eventEmailSettings,
   eventEmailsLocked,
   eventEmailsNotice,
+  reminderCapWarning,
 } from "@/features/admin/lib/event-emails";
-import { isMessageEmail } from "@/lib/email-messages";
+import type { Json } from "@/lib/supabase/database.types";
 import type { EventEmail, EventEmailCounts, EventEmailStatus } from "@/lib/supabase-helpers/event-emails";
-import type { ReminderSchedule } from "@/lib/supabase-helpers/event-reminders";
+import type { EventReminderChoice } from "@/lib/supabase-helpers/event-reminders";
 
 /**
  * The event manager's Emails tab (docs/event-emails.md): the real `EventEmails`
@@ -38,7 +39,6 @@ const EVENT = {
   starts_at: "2027-01-15T17:00:00Z",
   ends_at: "2027-01-17T01:00:00Z",
   requires_application: true,
-  reminder_schedule: "1d",
   regular_price: 15,
   member_price: 10,
   configured_price: 15,
@@ -75,7 +75,10 @@ interface EmailsScenario {
   status: EventEmailStatus;
   used: number;
   cap: number | null;
-  receivedOff?: boolean;
+  /** The emails that start switched off. */
+  off?: string[];
+  reminder?: Partial<EventReminderChoice>;
+  attendees?: number;
 }
 
 export const EMAILS_SCENARIOS: Record<string, EmailsScenario> = {
@@ -90,13 +93,22 @@ export const EMAILS_SCENARIOS: Record<string, EmailsScenario> = {
     used: 12,
     cap: 70,
   },
-  "emails-draft": { event: { status: "draft" }, receivedOff: true, status: NONE, used: 0, cap: 70 },
+  "emails-draft": { event: { status: "draft" }, off: ["received", "waitlisted"], reminder: { enabled: false }, status: NONE, used: 0, cap: 70 },
   "emails-canceled": { event: { canceled_at: "2026-12-27T18:00:00Z" }, status: { ...MID_RELEASE, rejected: counts(47), refund_issued: counts(12, 3) }, used: 12, cap: 70 },
   "emails-no-applications": {
     event: { requires_application: false, regular_price: 0, member_price: 0, configured_price: 0 },
     status: { ...NONE, registration_confirmed: counts(84) },
     used: 6,
     cap: 70,
+  },
+  // Starts soon, so the week-before reminder has already passed.
+  "emails-reminders": {
+    event: { starts_at: "2027-01-03T17:00:00Z", ends_at: "2027-01-04T01:00:00Z" },
+    status: { ...MID_RELEASE, rejected: counts(47) },
+    used: 12,
+    cap: 70,
+    reminder: { times: ["1w", "3d", "1d"], since: { "1w": "2026-12-28T20:00:00Z" } },
+    attendees: 120,
   },
   "emails-unlimited": { status: { ...MID_RELEASE, rejected: counts(47) }, used: 1240, cap: null },
 };
@@ -108,25 +120,20 @@ export function EmailsTemplate({ scenario }: { scenario: EmailsScenario }) {
     accepted: [{ type: "paragraph", spans: [{ text: "Bring a laptop and a charger. Lunch is on us." }] }],
     event_reminder: [{ type: "paragraph", spans: [{ text: "Doors open at 8:30. Bring your student card." }] }],
   });
-  const [schedule, setSchedule] = useState<ReminderSchedule>("1d");
-  const [received, setReceived] = useState(!scenario.receivedOff);
+  const [off, setOff] = useState(scenario.off ?? []);
+  const [reminder, setReminder] = useState<EventReminderChoice>({ enabled: true, times: ["1d"], since: {}, ...scenario.reminder });
   const [open, setOpen] = useState(false);
-  const event = { ...EVENT, ...scenario.event, reminder_schedule: schedule };
+  const event = { ...EVENT, ...scenario.event };
 
   const client: EventEmailsClient = {
-    saveMessage: async ({ email, message }) => {
+    save: async ({ email, enabled, times, message }) => {
       await wait();
       setStored((current) => ({ ...current, [email]: message }));
-      return { ok: true };
-    },
-    saveReminder: async ({ schedule: next }) => {
-      await wait();
-      setSchedule(next);
-      return { ok: true };
-    },
-    saveReceived: async ({ enabled }) => {
-      await wait();
-      setReceived(enabled);
+      if (email === "event_reminder") {
+        setReminder((current) => ({ enabled, times: times?.length ? times : current.times, since: {} }));
+      } else {
+        setOff((current) => [...current.filter((other) => other !== email), ...(enabled ? [] : [email])]);
+      }
       return { ok: true };
     },
     sendTest: async () => {
@@ -135,8 +142,8 @@ export function EmailsTemplate({ scenario }: { scenario: EmailsScenario }) {
     },
   };
 
-  const messages = eventEmailMessages(stored, stored);
-  const rows = eventEmailRows({ event, decisionsReleaseAt: RELEASE, applicationReceived: received, status: scenario.status, studentEvents: true, now: NOW });
+  const settings = eventEmailSettings(stored, { messages: stored as NonNullable<Json>, switched_off: off }, reminder);
+  const rows = eventEmailRows({ event, decisionsReleaseAt: RELEASE, settings, status: scenario.status, studentEvents: true, now: NOW });
   // Keeps the last email while the panel slides out.
   const [shown, setShown] = useState<EventEmail>("registration_confirmed");
   const row = rows.find(({ email }) => email === shown);
@@ -157,7 +164,7 @@ export function EmailsTemplate({ scenario }: { scenario: EmailsScenario }) {
           listHref={LIST}
           currentPath={open ? `${LIST}/${shown}` : LIST}
           rows={rows}
-          messages={messages}
+          settings={settings}
           notice={eventEmailsNotice(event, true, NOW)}
           usage={describeBulkUsage(scenario.used, scenario.cap, NOW)}
         />
@@ -169,9 +176,9 @@ export function EmailsTemplate({ scenario }: { scenario: EmailsScenario }) {
             context={eventEmailContext(event, { confirmation_deadline: "2027-01-08T07:59:00Z", decisions_release_at: RELEASE }, NOW)}
             email={shown}
             title={row.name}
-            message={isMessageEmail(shown) ? messages[shown] : null}
-            reminderSchedule={schedule}
-            applicationReceived={received}
+            setting={settings[shown]}
+            capWarning={shown === "event_reminder" ? reminderCapWarning(scenario.attendees ?? 45, scenario.cap) : null}
+            now={NOW.getTime()}
             locked={eventEmailsLocked(event, NOW)}
           />
         ) : null}

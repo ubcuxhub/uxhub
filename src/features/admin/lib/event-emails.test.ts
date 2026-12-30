@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import { plainDescription } from "@/lib/event-description";
 import { EVENT_EMAILS, type EventEmailStatus } from "@/lib/supabase-helpers/event-emails";
+import type { EventReminderKind } from "@/lib/supabase-helpers/event-reminders";
 import type { SaveAdminEventInput } from "../event-builder-actions";
 import {
   describeBulkUsage,
   eventEmailRows,
-  eventEmailMessages,
+  eventEmailSettings,
   eventEmailsLocked,
   eventEmailsNotice,
+  reminderCapWarning,
   usageResetTime,
   withoutEmailSettings,
 } from "./event-emails";
@@ -20,18 +22,21 @@ const event = {
   starts_at: "2027-01-15T17:00:00Z",
   ends_at: "2027-01-15T20:00:00Z",
   requires_application: true,
-  reminder_schedule: "1d",
   regular_price: 15,
   member_price: 0,
   configured_price: null,
 };
 const none = Object.fromEntries(EVENT_EMAILS.map((email) => [email, { sent: 0, waiting: 0, failed: 0 }])) as EventEmailStatus;
 
-function rows(changes: Partial<typeof event> = {}, options: { release?: string | null; status?: EventEmailStatus; studentEvents?: boolean; received?: boolean } = {}) {
+function rows(changes: Partial<typeof event> = {}, options: { release?: string | null; status?: EventEmailStatus; studentEvents?: boolean; off?: string[]; times?: EventReminderKind[] } = {}) {
   const list = eventEmailRows({
     event: { ...event, ...changes },
     decisionsReleaseAt: options.release ?? null,
-    applicationReceived: options.received ?? true,
+    settings: eventEmailSettings({}, { messages: {}, switched_off: options.off ?? [] }, {
+      enabled: !options.off?.includes("event_reminder"),
+      times: options.times ?? ["1d"],
+      since: {},
+    }),
     status: options.status ?? none,
     studentEvents: options.studentEvents ?? true,
     now,
@@ -48,25 +53,27 @@ describe("eventEmailRows", () => {
     expect(Object.keys(rows({ requires_application: false, regular_price: 0 }, { status: refunded }))).toContain("refund_issued");
   });
 
-  it("says Application received is off, without hiding what went out", () => {
+  it("says an email is off, without hiding what went out", () => {
     expect(rows().received).toMatchObject({ off: false, idle: "None yet" });
     const sent = { ...none, received: { sent: 107, waiting: 0, failed: 0 } };
-    expect(rows({}, { received: false, status: sent }).received).toMatchObject({ off: true, counts: { sent: 107 } });
+    expect(rows({}, { off: ["received", "rejected"], status: sent })).toMatchObject({
+      received: { off: true, counts: { sent: 107 } }, rejected: { off: true }, waitlisted: { off: false },
+    });
   });
 
   it("says when a known send time is, in Vancouver", () => {
     expect(rows().event_reminder).toMatchObject({ off: false, when: "1 day before the event", idle: "Scheduled for Jan 14" });
-    expect(rows({ reminder_schedule: "2h" }).event_reminder.idle).toBe("Scheduled for Jan 15");
-    expect(rows({ reminder_schedule: "both" }).event_reminder.idle).toBe("Scheduled for Jan 14");
+    expect(rows({}, { times: ["2h"] }).event_reminder.idle).toBe("Scheduled for Jan 15");
+    expect(rows({}, { times: ["1w", "1d"] }).event_reminder).toMatchObject({ when: "1 week, 1 day before the event", idle: "Scheduled for Jan 8" });
     // The day-before time has passed; the 2-hour one hasn't.
-    expect(rows({ reminder_schedule: "both", starts_at: "2026-12-29T10:00:00Z", ends_at: "2026-12-29T12:00:00Z" }).event_reminder.idle).toBe("Scheduled for Dec 29");
+    expect(rows({ starts_at: "2026-12-29T10:00:00Z", ends_at: "2026-12-29T12:00:00Z" }, { times: ["1d", "2h"] }).event_reminder.idle).toBe("Scheduled for Dec 29");
     expect(rows({}, { release: "2027-01-02T06:00:00Z" }).accepted).toMatchObject({ when: "When decisions are released", idle: "Scheduled for Jan 1" });
     expect(rows({}, { release: "2026-12-01T00:00:00Z" }).accepted.idle).toBe("None yet");
     expect(rows().accepted).toMatchObject({ when: "When a decision is made", idle: "None yet" });
   });
 
   it("schedules nothing that won't send", () => {
-    expect(rows({ reminder_schedule: "off" }).event_reminder).toMatchObject({ off: true, when: "Before the event starts", idle: "None yet" });
+    expect(rows({}, { off: ["event_reminder"] }).event_reminder).toMatchObject({ off: true, when: "Before the event" });
     expect(rows({ status: "draft" }).event_reminder.idle).toBe("None yet");
     expect(rows({}, { studentEvents: false }).event_reminder.idle).toBe("None yet");
     expect(rows({ canceled_at: "2026-12-20T00:00:00Z" }).event_reminder.idle).toBe("None sent");
@@ -110,20 +117,40 @@ describe("describeBulkUsage", () => {
   });
 });
 
-describe("eventEmailMessages", () => {
-  it("reads each message with the version a save compares", () => {
+describe("eventEmailSettings", () => {
+  it("reads each email's switch and message with the version a save compares", () => {
     const accepted = plainDescription("Bring a laptop");
-    expect(eventEmailMessages({ accepted, rejected: "malformed", received: accepted }, { event_reminder: accepted, waitlisted: accepted })).toEqual({
-      accepted: { message: accepted, version: JSON.stringify(accepted) },
-      waitlisted: { message: null, version: "null" },
-      rejected: { message: null, version: '"malformed"' },
-      // Each only from its own settings.
-      received: { message: null, version: "null" },
-      offer_reminder: { message: null, version: "null" },
-      registration_confirmed: { message: null, version: "null" },
-      event_reminder: { message: accepted, version: JSON.stringify(accepted) },
+    const settings = eventEmailSettings(
+      { accepted, rejected: "malformed", received: accepted },
+      { messages: { event_reminder: accepted, waitlisted: accepted } as never, switched_off: ["received"] },
+      { enabled: false, times: ["1w", "2h"], since: { "1w": "2026-12-01T00:00:00Z" } }
+    );
+    const standard = { enabled: true, message: null, reminder: null, version: '{"enabled":true,"message":null}' };
+    expect(settings).toEqual({
+      accepted: { ...standard, message: accepted, version: JSON.stringify({ enabled: true, message: accepted }) },
+      // Each message only from its own settings.
+      waitlisted: standard,
+      rejected: { ...standard, version: '{"enabled":true,"message":"malformed"}' },
+      received: { ...standard, enabled: false, version: '{"enabled":false,"message":null}' },
+      offer_reminder: standard,
+      registration_confirmed: standard,
+      refund_issued: standard,
+      event_reminder: {
+        enabled: false,
+        message: accepted,
+        reminder: { times: ["1w", "2h"], since: { "1w": "2026-12-01T00:00:00Z" } },
+        version: JSON.stringify({ enabled: false, message: accepted, times: ["1w", "2h"] }),
+      },
     });
-    expect(eventEmailMessages(undefined, undefined).accepted).toEqual({ message: null, version: "null" });
+    expect(eventEmailSettings(undefined, null, { enabled: true, times: ["1d"], since: {} }).received).toEqual(standard);
+  });
+});
+
+describe("reminderCapWarning", () => {
+  it("warns only when more people hold tickets than can be emailed in a day", () => {
+    expect(reminderCapWarning(70, 70)).toBeNull();
+    expect(reminderCapWarning(5000, null)).toBeNull();
+    expect(reminderCapWarning(71, 70)).toMatch(/71 attendees, but only 70 application and reminder emails/);
   });
 });
 

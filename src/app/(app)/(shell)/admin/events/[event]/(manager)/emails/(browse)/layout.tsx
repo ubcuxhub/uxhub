@@ -46,7 +46,7 @@ export default async function EventEmailsLayout({
       <EventEmails
         listHref={listHref}
         rows={emails.rows}
-        messages={emails.messages}
+        settings={emails.settings}
         notice={emails.notice}
         usage={describeBulkUsage(usedToday, getBulkEmailDailyCap(), new Date())}
       />

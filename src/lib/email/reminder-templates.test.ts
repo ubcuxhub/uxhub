@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  eventReminderCopy,
   formatReminderWhen,
   formatReminderWhere,
   renderEventReminderEmail,
@@ -77,6 +78,29 @@ describe("renderEventReminderEmail", () => {
       expect(html).toContain("a quick reminder that Design Jam is today.");
       expect(html).not.toContain("tomorrow");
     }
+  });
+
+  it.each([
+    // On time, and at the end of each window.
+    ["1w", "2026-11-21T01:00:00Z"],
+    ["1w", "2026-11-23T00:59:59Z"],
+    ["3d", "2026-11-25T01:00:00Z"],
+    ["3d", "2026-11-26T12:59:59Z"],
+  ] as const)("names the date in the %s reminder sent at %s", (kind, now) => {
+    const { subject, html } = renderEventReminderEmail({ ...base, kind, now: new Date(now) });
+    expect(subject).toBe(kind === "1w" ? "Coming up on Friday, November 27: Design Jam" : "See you on Friday, November 27 at Design Jam");
+    expect(html).toContain(
+      kind === "1w"
+        ? "Hi Priya, Design Jam is coming up on Friday, November 27. Here are the details."
+        : "Hi Priya, a quick reminder that Design Jam is on Friday, November 27. Here are the details."
+    );
+    expect(html).not.toMatch(/tomorrow|today|week|days/);
+  });
+
+  it("previews an event with no start time yet", () => {
+    const copy = (kind: "1w" | "3d") => eventReminderCopy({ ...base, kind, startsAt: null });
+    expect(copy("1w").subject).toBe("Coming up: Design Jam");
+    expect(copy("3d").intro).toBe("Hi Priya, a quick reminder that Design Jam is coming up. Here are the details.");
   });
 
   it("says the event starts soon two hours before", () => {

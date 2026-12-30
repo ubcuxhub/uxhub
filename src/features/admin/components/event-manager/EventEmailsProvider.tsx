@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useState, useTransition, type Rea
 import { toast } from "@/components/ui/toast";
 import type { MessageEmail } from "@/lib/email-messages";
 import type { EventDescription } from "@/lib/event-description";
-import type { ReminderSchedule } from "@/lib/supabase-helpers/event-reminders";
+import type { EventReminderKind } from "@/lib/supabase-helpers/event-reminders";
 import { eventEmailsClient, type EventEmailsClient } from "./event-emails-client";
 
 /** Tests share the daily email quota with real emails, so they can't be sent back to back. */
@@ -17,7 +17,7 @@ interface EventEmailsContextValue {
   test: {
     sending: boolean;
     coolingDown: boolean;
-    send: (email: MessageEmail, message: EventDescription | null, reminderSchedule: ReminderSchedule) => void;
+    send: (email: MessageEmail, message: EventDescription | null, reminder: EventReminderKind) => void;
   };
 }
 
@@ -47,10 +47,10 @@ export function EventEmailsProvider({ eventId, client = eventEmailsClient, child
     return () => clearTimeout(timer);
   }, [coolingDown]);
 
-  const send: EventEmailsContextValue["test"]["send"] = (email, message, reminderSchedule) =>
+  const send: EventEmailsContextValue["test"]["send"] = (email, message, reminder) =>
     startSending(async () => {
       try {
-        const result = await client.sendTest({ eventId, email, message, reminderSchedule });
+        const result = await client.sendTest({ eventId, email, message, reminder });
         if (!result.ok) {
           toast.error(result.error);
           return;

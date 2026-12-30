@@ -11,7 +11,7 @@ export type DecisionKind = (typeof DECISION_KINDS)[number];
 export const SETTINGS_MESSAGE_EMAILS = ["received", "offer_reminder", "registration_confirmed", "event_reminder"] as const;
 export type SettingsMessageEmail = (typeof SETTINGS_MESSAGE_EMAILS)[number];
 
-/** Every email that takes a message. `event_reminder` has one for both reminders. */
+/** Every email that takes a message. `event_reminder` has one for all its times. */
 export const MESSAGE_EMAILS = [...DECISION_KINDS, ...SETTINGS_MESSAGE_EMAILS] as const;
 export type MessageEmail = (typeof MESSAGE_EMAILS)[number];
 

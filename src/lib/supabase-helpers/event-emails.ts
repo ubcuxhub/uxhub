@@ -1,9 +1,9 @@
-import { isDecisionKind, parseEmailMessage, type MessageEmail, type SettingsMessageEmail } from "@/lib/email-messages";
+import { parseEmailMessage, type MessageEmail, type SettingsMessageEmail } from "@/lib/email-messages";
 import type { EventDescription } from "@/lib/event-description";
 import type { Json } from "@/lib/supabase/database.types";
 import type { EventEmailSettingsRow } from "@/lib/supabase/models";
 
-import type { ReminderSchedule } from "./event-reminders";
+import type { EventReminderKind } from "./event-reminders";
 import { TABLES } from "./tables";
 import type { DbClient } from "./types";
 
@@ -24,6 +24,13 @@ export const EVENT_EMAILS = [
   "refund_issued",
 ] as const;
 export type EventEmail = (typeof EVENT_EMAILS)[number];
+
+/** The emails an event can't switch off. The database refuses it too. */
+export const ALWAYS_ON_EMAILS = ["accepted", "registration_confirmed", "refund_issued"] as const satisfies readonly EventEmail[];
+
+export function isAlwaysOn(email: EventEmail): email is (typeof ALWAYS_ON_EMAILS)[number] {
+  return (ALWAYS_ON_EMAILS as readonly EventEmail[]).includes(email);
+}
 
 export interface EventEmailCounts {
   /** Handed to the email provider, which doesn't prove it arrived. */
@@ -73,59 +80,48 @@ export async function fetchEventEmailMessage(
   return parseEmailMessage((messages as Record<string, unknown> | undefined)?.[email]) ?? null;
 }
 
-/** `conflict`: someone changed the value after the page loaded. `locked`: the event is over or gone. */
-export type EmailSettingSaveOutcome = "saved" | "conflict" | "locked";
+/** What one email's panel saves, all of it together. */
+export interface EventEmailChange {
+  enabled: boolean;
+  /** For the event reminder only. Empty while it is off keeps the stored times. */
+  times?: EventReminderKind[];
+  message: EventDescription | null;
+}
 
-function saveOutcome({ data, error }: { data: boolean | null; error: { hint?: string } | null }): EmailSettingSaveOutcome {
+/** `conflict`: someone changed the email after the page loaded. `locked`: the event is over or gone. */
+export type EventEmailSaveOutcome = "saved" | "conflict" | "locked";
+
+/**
+ * Saves an email's switch, reminder times and message in one step, if what is
+ * stored is still `expected`: `{ enabled, message }`, plus `times` for the
+ * reminder. Otherwise nothing changes.
+ */
+export async function saveEventEmail(
+  serviceClient: DbClient,
+  eventId: string,
+  email: MessageEmail,
+  { enabled, times, message }: EventEmailChange,
+  expected: Json
+): Promise<EventEmailSaveOutcome> {
+  const { data, error } = await serviceClient.rpc("save_event_email", {
+    p_event_id: eventId,
+    p_email: email,
+    p_enabled: enabled,
+    p_times: times ?? [],
+    p_message: message as unknown as Json,
+    p_expected: expected,
+  });
   if (error?.hint === "EVENT_HISTORY_LOCKED" || error?.hint === "EVENT_NOT_FOUND") return "locked";
   if (error) throw error;
   return data ? "saved" : "conflict";
 }
 
-/** Saves one email's message, if the stored one is still `expected`. */
-export async function saveEventEmailMessage(
-  serviceClient: DbClient,
-  eventId: string,
-  email: MessageEmail,
-  message: EventDescription | null,
-  expected: Json
-): Promise<EmailSettingSaveOutcome> {
-  const values = { p_event_id: eventId, p_message: message as unknown as Json, p_expected: expected };
-  return saveOutcome(
-    isDecisionKind(email)
-      ? await serviceClient.rpc("save_event_decision_message", { ...values, p_kind: email })
-      : await serviceClient.rpc("save_event_email_message", { ...values, p_email: email })
-  );
-}
-
-/** Switches the "Application received" email on or off, if it is still `expected`. */
-export async function saveApplicationReceivedEnabled(
-  serviceClient: DbClient,
-  eventId: string,
-  enabled: boolean,
-  expected: boolean
-): Promise<EmailSettingSaveOutcome> {
-  return saveOutcome(
-    await serviceClient.rpc("save_event_application_received", {
-      p_event_id: eventId,
-      p_enabled: enabled,
-      p_expected: expected,
-    })
-  );
-}
-
-/** Saves the event's reminder choice, if the stored one is still `expected`. */
-export async function saveEventReminderSchedule(
-  serviceClient: DbClient,
-  eventId: string,
-  schedule: ReminderSchedule,
-  expected: ReminderSchedule
-): Promise<EmailSettingSaveOutcome> {
-  return saveOutcome(
-    await serviceClient.rpc("save_event_reminder_schedule", {
-      p_event_id: eventId,
-      p_schedule: schedule,
-      p_expected: expected,
-    })
-  );
+/**
+ * Whether an email a job claimed should still go: not once it was switched off,
+ * even if it is on again. Ask right before sending.
+ */
+export async function isClaimedEmailStillOn(serviceClient: DbClient, claimId: string): Promise<boolean> {
+  const { data, error } = await serviceClient.rpc("claimed_email_still_on", { p_claim_id: claimId });
+  if (error) throw error;
+  return data ?? false;
 }
