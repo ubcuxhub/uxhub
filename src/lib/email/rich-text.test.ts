@@ -30,10 +30,15 @@ describe("renderRichTextHtml", () => {
     expect(html).toBe("<div><p>&lt;img src=x onerror=&quot;a&quot;&gt;</p></div>");
   });
 
-  it("keeps blank lines between paragraphs but not around them", () => {
-    const blank = { type: "paragraph" as const, spans: [] };
+  it("widens the gap for blank lines, however many, and drops them at the ends", () => {
+    const blank = { type: "paragraph" as const, spans: [{ text: " " }] };
     const line = (text: string) => ({ type: "paragraph" as const, spans: [{ text }] });
-    expect(plain([blank, line("a"), blank, line("b"), blank])).toBe("<div><p>a</p><p>&nbsp;</p><p>b</p></div>");
+    const item = (text: string) => ({ type: "list-item" as const, spans: [{ text }] });
+    const blocks = [blank, line("a"), line("b"), blank, line("c"), blank, blank, item("d"), blank, line("e"), blank];
+
+    expect(plain(blocks)).toBe("<div><p>a</p><p>b</p><p>c</p><ul><li>d</li></ul><p>e</p></div>");
+    const gaps = [...renderRichTextHtml(blocks).matchAll(/<(?:p|ul) style="margin:0 0 (\d+)px/g)].map(([, px]) => Number(px));
+    expect(gaps).toEqual([8, 20, 20, 20, 8]);
     expect(renderRichTextHtml([blank])).toBe("");
   });
 });
