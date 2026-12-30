@@ -18,15 +18,17 @@ export async function fetchEventDateLocationSettings(client: DbClient, eventId: 
   return { ...data, document, revision: data.revision };
 }
 
+/** `locked` mirrors the registration-mode lock in `guard_event_registration_settings`. */
 export async function fetchEventRegistrationSettings(client: DbClient, eventId: string) {
-  const [applications, pricing, counts] = await Promise.all([
+  const [applications, purchases, counts] = await Promise.all([
     client.from(TABLES.eventApplications).select("id", { count: "exact", head: true }).eq("event_id", eventId).neq("status", "draft"),
-    client.rpc("admin_event_pricing_locked", { p_event_id: eventId }),
+    client.from(TABLES.purchases).select("status, amount_cents, refunded_cents").eq("event_id", eventId).in("status", ["pending", "authorized", "completed"]),
     client.rpc("event_seat_counts", { p_event_ids: [eventId] }),
   ]);
   if (applications.error) throw applications.error;
-  if (pricing.error) throw pricing.error;
+  if (purchases.error) throw purchases.error;
   if (counts.error) throw counts.error;
   const row = counts.data?.[0];
-  return { locked: !!applications.count || !!pricing.data, seats: (row?.tickets ?? 0) + (row?.held_offers ?? 0) };
+  const livePurchase = purchases.data.some(purchase => purchase.status !== "completed" || purchase.amount_cents === 0 || purchase.refunded_cents < purchase.amount_cents);
+  return { locked: !!applications.count || !!row?.tickets || livePurchase, seats: (row?.tickets ?? 0) + (row?.held_offers ?? 0) };
 }

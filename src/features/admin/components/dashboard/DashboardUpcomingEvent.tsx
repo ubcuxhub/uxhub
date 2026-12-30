@@ -11,6 +11,7 @@ import { publicMarketingDestination } from "@/lib/event-marketing";
 import { safeContentUrl } from "@/features/admin/lib/event-content";
 import { eventStateFor } from "@/features/events/lib/event-states";
 import { eventBadgeFor } from "@/features/events/lib/event-badge";
+import { memberPriceLines, parseTierPrices, type PricedTier } from "@/features/events/lib/tier-prices";
 import { formatPrice } from "@/lib/money";
 import type { DashboardEvent } from "@/lib/supabase-helpers/admin-dashboard";
 import type { EventSeatCount } from "@/lib/supabase-helpers/event-tickets";
@@ -28,8 +29,8 @@ export function DashboardEventUnavailable({ failed = false }: { failed?: boolean
   </Card>;
 }
 
-export function DashboardUpcomingEvent({ event, seats, showStudentLink, now }: {
-  event: DashboardEvent | null; seats: EventSeatCount | null; showStudentLink: boolean; now: string;
+export function DashboardUpcomingEvent({ event, seats, membershipTypes, showStudentLink, now }: {
+  event: DashboardEvent | null; seats: EventSeatCount | null; membershipTypes: PricedTier[] | null; showStudentLink: boolean; now: string;
 }) {
   if (!event) return <DashboardEventUnavailable />;
   const state = eventStateFor(event, { ticket: null, application: null, seatsLeft: seats?.seatsLeft ?? null }, new Date(now));
@@ -39,9 +40,11 @@ export function DashboardUpcomingEvent({ event, seats, showStudentLink, now }: {
   const destination = publicMarketingDestination(event);
   const marketingHref = !showStudentLink || destination.kind === "none" ? null : destination.kind === "external" ? destination.url : `/events/${event.slug}`;
   const regular = event.regular_price;
-  const member = event.member_price;
-  const price = regular == null ? "Price to be confirmed" : member != null && member !== regular
-    ? `${formatPrice(member)} for members, ${formatPrice(regular)} for non-members` : formatPrice(regular);
+  // Unnamed memberships (a failed read) can't have their own prices worded, so only non-members' shows.
+  const pricedApart = Object.keys(parseTierPrices(event.tier_prices)).length > 0;
+  const memberPrices = membershipTypes || !pricedApart ? memberPriceLines(event, membershipTypes ?? []) : [];
+  const price = regular == null ? "Price to be confirmed" : memberPrices.length || (pricedApart && !membershipTypes)
+    ? [...memberPrices, `${formatPrice(regular)} for non-members`].join(", ") : formatPrice(regular);
   const tickets = seats == null ? "Ticket count unavailable" : event.max_capacity == null
     ? `${seats.tickets.toLocaleString("en-CA")} tickets · Unlimited capacity`
     : `${seats.tickets.toLocaleString("en-CA")}/${event.max_capacity.toLocaleString("en-CA")} spots`;

@@ -40,6 +40,7 @@ export const BUILDER_DEFAULTS = {
   is_featured: false,
   pricing_mode: "free",
   pricing_amount: "0",
+  tier_prices: {},
   name: "",
   short_description: "",
   description: "",

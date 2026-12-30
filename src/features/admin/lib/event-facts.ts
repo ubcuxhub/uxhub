@@ -1,5 +1,5 @@
+import { memberPriceLines, type MemberPricedEvent, type PricedTier } from "@/features/events/lib/tier-prices";
 import { formatPrice } from "@/lib/money";
-import type { EventRow } from "@/lib/supabase/models";
 
 /**
  * As the database's `event_has_ended`: a published event whose end (or start,
@@ -13,11 +13,12 @@ export function eventHasEnded(
   return event.status === "active" && !!end && Date.parse(end) <= Number(now);
 }
 
-/** "Free", "$15.00", or "$15.00 · $10.00 for members"; "Not set" without a price. */
-export function describeEventPrice(event: Pick<EventRow, "regular_price" | "member_price">): string {
+/**
+ * "Free", "$15.00", or "$15.00 · $10.00 for members", with one part per price
+ * when memberships pay different ones; "Not set" without a price.
+ */
+export function describeEventPrice(event: MemberPricedEvent, tiers: readonly PricedTier[]): string {
   const regular = formatPrice(event.regular_price);
-  const member = formatPrice(event.member_price);
   if (!regular) return "Not set";
-  if (!member || member === regular) return regular;
-  return `${regular} · ${member} for members`;
+  return [regular, ...memberPriceLines(event, tiers)].join(" · ");
 }

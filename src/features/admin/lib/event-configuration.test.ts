@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eventSlugError, eventSlugStem, priceError, suggestedEventSlug, uniqueEventSlug, websiteUrlError } from "./event-configuration";
+import { eventSlugError, eventSlugStem, priceError, suggestedEventSlug, tierPricesInput, uniqueEventSlug, websiteUrlError } from "./event-configuration";
 
 describe("event configuration validation", () => {
   it("suggests stable, valid slugs without using reserved routes", () => {
@@ -39,4 +39,9 @@ describe("event configuration validation", () => {
     for (const value of ["0", "10", "10.50", "0.01"]) expect(priceError(value)).toBeNull();
   });
   it.each(["", "-1", "NaN", "Infinity", "1.001", "1e3", "1000000"])("rejects invalid price %s", value => expect(priceError(value)).not.toBeNull());
+  it("sends member prices for a paid event only, and never turns a blank into free", () => {
+    const tier_prices = { a: "7.00", b: "0", c: " " };
+    expect(tierPricesInput({ pricing_mode: "paid", tier_prices })).toEqual({ a: 7, b: 0, c: null });
+    expect(tierPricesInput({ pricing_mode: "free", tier_prices })).toEqual({});
+  });
 });

@@ -10,6 +10,7 @@ import { StatisticsCard } from "@/components/shared/StatisticsCard";
 import { DashboardAreaOfStudy } from "./DashboardAreaOfStudy";
 import { DashboardClubMembers } from "./DashboardClubMembers";
 import { DashboardEventUnavailable, DashboardUpcomingEvent } from "./DashboardUpcomingEvent";
+import { fetchMembershipTypes } from "@/lib/supabase-helpers/memberships";
 import { fetchEventSeatCounts } from "@/lib/supabase-helpers/event-tickets";
 
 async function readDashboardData<T>(metric: string, read: () => Promise<T>): Promise<T | null> {
@@ -52,8 +53,11 @@ export async function DashboardEventData({ now }: { now: string }) {
   const result = await readDashboardData("next_event", async () => ({ event: await fetchNextDashboardEvent(db, now) }));
   if (!result) return <DashboardEventUnavailable failed />;
   const event = result.event;
-  const counts = event
-    ? await readDashboardData("event_seats", () => fetchEventSeatCounts(db, [event.id]))
-    : null;
-  return <DashboardUpcomingEvent event={event} seats={event ? counts?.get(event.id) ?? null : null} showStudentLink={FLAGS.studentEvents} now={now} />;
+  const [counts, membershipTypes] = event
+    ? await Promise.all([
+        readDashboardData("event_seats", () => fetchEventSeatCounts(db, [event.id])),
+        readDashboardData("membership_types", () => fetchMembershipTypes(db, { includeInactive: true })),
+      ])
+    : [null, null];
+  return <DashboardUpcomingEvent event={event} seats={event ? counts?.get(event.id) ?? null : null} membershipTypes={membershipTypes} showStudentLink={FLAGS.studentEvents} now={now} />;
 }

@@ -23,11 +23,25 @@ describe("eventEndsAt and hasEventEnded", () => {
 });
 
 describe("eventPriceFor", () => {
-  const event = { pricing_policy: "figma", member_price: 0, regular_price: 20 } as const;
+  const event = { pricing_policy: "figma", member_price: 0, regular_price: 20, tier_prices: {} } as const;
   const member = { membership_type_id: "tier", membership_expires_at: "2099-01-01T00:00:00Z" };
 
   it("gives an active member the member price", () => {
     expect(eventPriceFor(event, member, null)).toEqual({ amount: 0, isMember: true });
+  });
+
+  it("gives each membership its own price, and one without a price the member price", () => {
+    const priced = { ...event, tier_prices: { tier: 7, full: 20 } };
+    expect(eventPriceFor(priced, member, null)).toEqual({ amount: 7, isMember: true });
+    expect(eventPriceFor(priced, { ...member, membership_type_id: "full" }, null)).toEqual({ amount: 20, isMember: true });
+    expect(eventPriceFor(priced, { ...member, membership_type_id: "other" }, null)).toEqual({ amount: 0, isMember: true });
+  });
+
+  it("never gives an ended membership its price", () => {
+    const priced = { ...event, tier_prices: { tier: 7 } };
+    expect(eventPriceFor(priced, { ...member, membership_expires_at: "2000-01-01T00:00:00Z" }, null).amount).toBe(20);
+    expect(eventPriceFor(priced, member, "2000-01-01T00:00:00Z").amount).toBe(20);
+    expect(eventPriceFor(priced, { membership_type_id: null, membership_expires_at: null }, null).amount).toBe(20);
   });
 
   it("charges the regular price once the membership or the club term has ended", () => {

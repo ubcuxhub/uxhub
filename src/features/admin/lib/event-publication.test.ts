@@ -34,6 +34,7 @@ function event(overrides: Partial<EventRow> = {}): EventRow {
     publish_at: null,
     event_type: "regular",
     regular_price: 10,
+    tier_prices: {},
     member_price: 5,
     max_capacity: 40,
     reminder_schedule: "off",

@@ -23,6 +23,7 @@ export {
   type SaveAdminEventResult,
   type SavedEventPublication,
 } from "./event-builder-actions";
+export { checkEventPriceChangeAction, type EventPricesInput } from "./event-price-actions";
 export {
   updateApplicationDecisionAction,
   type ApplicationDecisionActionResult,

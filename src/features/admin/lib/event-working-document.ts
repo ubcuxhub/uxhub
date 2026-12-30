@@ -46,6 +46,8 @@ export function parseWorkingDocument(input: unknown): EventWorkingDocument {
       if (value !== null) parseDateLocationDraft(value);
     } else if (key === "description_rich") {
       if (value !== null && !parseEventDescription(value)) throw new Error("Invalid long overview formatting.");
+    } else if (key === "tier_prices") {
+      if (!value || typeof value !== "object" || Array.isArray(value) || Object.values(value).some(price => typeof price !== "string")) throw new Error("Invalid draft prices.");
     } else if (typeof value !== typeof initial) throw new Error("Invalid draft field.");
   }
   if (!["disabled", "hosted", "external"].includes(state.marketing_mode) || !["legacy", "free", "paid"].includes(state.pricing_mode)) throw new Error("Invalid draft configuration.");

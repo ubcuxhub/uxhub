@@ -13,6 +13,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatTimestamp } from "@/lib/date";
+import type { PricedTier } from "@/features/events/lib/tier-prices";
 import type { EventRow } from "@/lib/supabase/models";
 import type { EventApplicationStatusCounts } from "@/lib/supabase-helpers/event-applications";
 import type { EventSeatCount } from "@/lib/supabase-helpers/event-tickets";
@@ -32,6 +33,8 @@ export interface EventOverviewProps {
   event: EventRow;
   /** Tickets, offers out, and the seats nobody holds (`null` without a capacity). */
   seats: EventSeatCount;
+  /** Every membership, to name the ones the event prices apart. */
+  membershipTypes: PricedTier[];
   /** Ticket holders checked in to at least one agenda item. */
   checkedIn: number;
   /** Applications by status, for an event that takes them; null otherwise. */
@@ -151,7 +154,7 @@ function RegistrationsListCard({ registrations }: { registrations: EventOverview
   );
 }
 
-function EventDetailsCard({ event: loaded, now }: { event: EventRow; now: string }) {
+function EventDetailsCard({ event: loaded, membershipTypes, now }: { event: EventRow; membershipTypes: PricedTier[]; now: string }) {
   const schedule = useEventScheduleEditor(loaded);
   const { event } = schedule;
   const location = [event.location_building, event.location_room].filter(Boolean).join(", ");
@@ -176,7 +179,7 @@ function EventDetailsCard({ event: loaded, now }: { event: EventRow; now: string
               {event.requires_application ? "Application required" : "Open registration"}
             </DetailRow>
             <DetailRow label="Location">{location || null}</DetailRow>
-            <DetailRow label="Price">{describeEventPrice(event)}</DetailRow>
+            <DetailRow label="Price">{describeEventPrice(event, membershipTypes)}</DetailRow>
           </DetailList>
           <EventScheduleSection editor={schedule} now={now} />
           {schedule.editing ? (
@@ -252,6 +255,7 @@ function CancelEventCard({ event }: { event: EventRow }) {
 export function EventOverview({
   event,
   seats,
+  membershipTypes,
   checkedIn,
   applications,
   registrations,
@@ -275,7 +279,7 @@ export function EventOverview({
             checkedIn={checkedIn}
             applications={event.requires_application ? applications : null}
           />
-          <EventDetailsCard event={event} now={now} />
+          <EventDetailsCard event={event} membershipTypes={membershipTypes} now={now} />
           {event.status === "active" && event.canceled_at === null && !eventHasEnded(event, new Date(now)) ? (
             <CancelEventCard event={event} />
           ) : null}

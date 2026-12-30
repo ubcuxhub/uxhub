@@ -67,7 +67,7 @@ export function EventPublishMenu({ form, size = "default", disabled = false }: {
         if (scheduleTimeProblem(time, form.formState.registration_closes_at)) return;
         const saved = await form.handlePublication("schedule", time);
         if (saved) setPickerOpen(false);
-        else { setSaveError("Couldn’t schedule the event. Review the form and publication errors; your changes are still here."); }
+        else { setSaveError("The event wasn’t scheduled. Your changes are still here; check the form for anything to fix."); }
       }}>{scheduled ? "Save time" : "Schedule"}</Button></div>
     </PopoverContent>
   </Popover>;

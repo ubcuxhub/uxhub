@@ -50,6 +50,7 @@ function renderForm(overrides: Partial<ApplicationFormProps> = {}) {
       window="open"
       opensAt={null}
       closesAt={null}
+      feeNote={null}
       submittedAt={null}
       profile={{ name: "Ada", email: "ada@example.com", studentNumber: "1", year: "3rd year" }}
       questions={QUESTIONS}
@@ -217,6 +218,26 @@ describe("ApplicationForm autosave", () => {
   });
 });
 
+describe("ApplicationForm fee", () => {
+  const fee = "You’re an Explorer member. If you’re accepted, you’ll pay $7.00 to confirm your spot.";
+
+  it("shows the applicant's fee while they apply and after they submit", () => {
+    renderForm({ feeNote: fee });
+    expect(screen.getByText(fee)).toBeTruthy();
+    cleanup();
+    renderForm({ feeNote: fee, status: "submitted" });
+    expect(screen.getByText(fee)).toBeTruthy();
+  });
+
+  it("leaves it out of a draft that can no longer be submitted, and when there is none", () => {
+    renderForm({ feeNote: fee, window: "closed" });
+    expect(screen.queryByText(fee)).toBeNull();
+    cleanup();
+    renderForm();
+    expect(screen.queryByText(/If you’re accepted/)).toBeNull();
+  });
+});
+
 describe("ApplicationForm after a profile edit", () => {
   it("shows the new About you and keeps the answers and the save in progress", async () => {
     const props: ApplicationFormProps = {
@@ -225,6 +246,7 @@ describe("ApplicationForm after a profile edit", () => {
       window: "open",
       opensAt: null,
       closesAt: null,
+      feeNote: null,
       submittedAt: null,
       profile: { name: "Ada", email: "ada@example.com", studentNumber: "1", year: "3rd year" },
       questions: QUESTIONS,

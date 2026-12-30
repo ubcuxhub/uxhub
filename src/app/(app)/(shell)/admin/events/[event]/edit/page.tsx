@@ -13,7 +13,9 @@ import { requireAdmin } from "@/lib/auth/guards";
 import { createClient } from "@/lib/supabase/server";
 import { countDecidedApplications, fetchApplicationQuestions } from "@/lib/supabase-helpers/event-applications";
 import { fetchCheckInSessions } from "@/lib/supabase-helpers/check-ins";
-import { fetchEventPricingLocked } from "@/lib/supabase-helpers/events";
+import { fetchMembershipTypes } from "@/lib/supabase-helpers/memberships";
+import { fetchEventPriceImpact } from "@/lib/supabase-helpers/event-price-impact";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import {
   fetchEventMentors,
   fetchEventSponsors,
@@ -48,7 +50,7 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
     sponsors,
     mentorOptions,
     sponsorOptions,
-    pricingLocked,
+    priceImpact,
     dateLocation,
     registrationInfo,
     applicationSettings,
@@ -56,6 +58,7 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
     content,
     historyInfo,
     decidedApplications,
+    membershipTypes,
   ] = await Promise.all([
     fetchEventWithDraft(supabase, eventId),
     fetchCheckInSessions(supabase, eventId),
@@ -64,7 +67,7 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
     fetchEventSponsors(supabase, eventId),
     searchMentors(supabase, ""),
     searchSponsors(supabase, ""),
-    fetchEventPricingLocked(supabase, eventId),
+    fetchEventPriceImpact(supabaseAdmin, eventId),
     fetchEventDateLocationSettings(supabase, eventId),
     fetchEventRegistrationSettings(supabase, eventId),
     fetchEventApplicationSettings(supabase, eventId),
@@ -72,6 +75,7 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
     fetchEventContent(supabase, eventId),
     fetchEventHistoryInfo(supabase, eventId),
     countDecidedApplications(supabase, eventId),
+    fetchMembershipTypes(supabase, { includeInactive: true }),
   ]);
 
   if (!loaded) notFound();
@@ -87,7 +91,8 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
         decidedApplications={decidedApplications}
         initialDateLocation={dateLocation}
         registrationInfo={registrationInfo}
-        pricingLocked={pricingLocked}
+        membershipTypes={membershipTypes}
+        priceImpact={priceImpact}
         eventId={eventId}
         initialDraft={workingDraft}
         initialEvent={event}

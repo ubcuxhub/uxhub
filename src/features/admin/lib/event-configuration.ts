@@ -65,3 +65,24 @@ export function priceError(value: string) {
     ? "Enter a nonnegative CAD amount below 1,000,000 with at most two decimal places."
     : null;
 }
+
+/** A member price: any valid amount up to the non-member price, once that is valid. */
+export function tierPriceError(value: string, nonMemberPrice: string) {
+  const error = priceError(value);
+  if (error) return error;
+  return !priceError(nonMemberPrice) && Number(value) > Number(nonMemberPrice)
+    ? "Member prices can’t be more than the non-member price."
+    : null;
+}
+
+/** The builder field for one membership's price, which its validation issue points at. */
+export const tierPriceFieldId = (membershipTypeId: string) => `tier-price-${membershipTypeId}`;
+
+/**
+ * The form's member prices as a save stores them; a free event has none. A
+ * blank stays null, which the save refuses, rather than turning into 0.
+ */
+export function tierPricesInput(state: { pricing_mode: string; tier_prices: Record<string, string> }): Record<string, number | null> {
+  if (state.pricing_mode !== "paid") return {};
+  return Object.fromEntries(Object.entries(state.tier_prices).map(([id, value]) => [id, value.trim() ? Number(value) : null]));
+}

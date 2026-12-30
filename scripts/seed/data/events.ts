@@ -179,7 +179,8 @@ export const EVENT_PHASES = {
   /**
    * Published, sold tickets to the crowd, then taken back to draft: the one
    * way a draft holds registrations now that drafts can't be registered for.
-   * Exercises the builder's locks (pricing, registration mode, capacity floor)
+   * Exercises the builder's locks (registration mode, capacity floor), its price-change
+   * confirmation
    * and the once-published URL lock. Local only gets `first_published_at`;
    * prod has no tickets and writes none.
    */
@@ -1632,6 +1633,7 @@ export function buildSeedEvents(now: Date): SeedEvent[] {
         configured_price: Number(seed.event.regular_price),
         pricing_policy: "figma",
         member_price: 0,
+        tier_prices: {},
       },
     };
     if (seed.event.slug === "design-sprint-upcoming") {

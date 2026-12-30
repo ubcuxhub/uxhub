@@ -65,6 +65,8 @@ export interface ApplicationFormProps {
   /** Preformatted: "December 13, 2026 at 3:59 PM". */
   opensAt: string | null;
   closesAt: string | null;
+  /** What they’d pay if accepted, from `applicationFeeNote`; `null` says nothing. */
+  feeNote: string | null;
   submittedAt: string | null;
   profile: ApplicationProfile;
   questions: ApplicationQuestion[];
@@ -115,6 +117,7 @@ export function ApplicationForm({
   window: applicationWindow,
   opensAt,
   closesAt,
+  feeNote,
   submittedAt,
   profile,
   questions,
@@ -386,7 +389,10 @@ export function ApplicationForm({
           </Alert>
         ) : null}
 
-        <p className="text-body text-muted-foreground">{intro}</p>
+        <div className="flex flex-col gap-3 text-body">
+          <p className="text-muted-foreground">{intro}</p>
+          {feeNote && (readOnly || applicationWindow !== "closed") ? <p>{feeNote}</p> : null}
+        </div>
 
         <div className="flex flex-col gap-10 sm:gap-14">
           <ApplicationSection id={SECTION.about} number={1} title="About you" complete>
