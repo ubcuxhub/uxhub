@@ -33,9 +33,10 @@ insert into public.user_info(id,email,first_name,last_name,role_access) values
 ('a1000000-0000-4000-8000-000000000102','migration-lock-2@example.test','Lock','Two','basic');
 insert into public.events(id,name,slug,status,description,regular_price,member_price,max_capacity,requires_application,teams_enabled,min_team_size,max_team_size)
 values
--- A ticket locks pricing (the production failure).
+-- A ticket locked pricing (the production failure) until
+-- 20261230012335_event_tier_prices.sql, so its pending price now applies.
 ('a1000000-0000-4000-8000-000000000011','Lock pricing','migration-lock-pricing','draft','Old',10,0,20,false,false,null,null),
--- Two tickets lock pricing, registration mode and a capacity floor of 2.
+-- Two tickets lock registration mode and a capacity floor of 2.
 ('a1000000-0000-4000-8000-000000000012','Lock combined','migration-lock-combined','draft','Old',10,0,20,false,false,null,null),
 -- A submitted application locks registration mode but not pricing.
 ('a1000000-0000-4000-8000-000000000013','Lock application','migration-lock-application','draft','Old',10,0,20,true,false,null,null),
@@ -76,23 +77,21 @@ do $$ begin
  if not exists(select 1 from public.events where id='a1000000-0000-4000-8000-000000000003' and working_document is null and 'a1000000-0000-4000-8000-000000000005'=any(legacy_draft_ids)) then raise exception 'Materialized alias preservation failed'; end if;
  if exists(select 1 from public.events where id='a1000000-0000-4000-8000-000000000004') then raise exception 'Attached event was duplicated'; end if;
 
- -- Pricing: the event keeps its locked price; the document says so; the
- -- unrelated edits are saved.
+ -- Pricing: a ticket no longer locks it, so the pending price applies.
  if not exists(select 1 from public.events where id='a1000000-0000-4000-8000-000000000011'
-   and regular_price=10 and member_price=0 and configured_pricing_mode is null and configured_price is null
+   and regular_price=25 and member_price=0 and configured_pricing_mode='paid' and configured_price=25
    and name='Lock pricing saved' and description='Kept pricing edit' and working_revision=4
-   and working_document #>> '{formState,pricing_mode}'='legacy' and working_document #>> '{formState,pricing_amount}'='10'
-   and working_document #>> '{formState,regular_price}'='10' and working_document #>> '{formState,member_price}'='0'
+   and working_document #>> '{formState,pricing_mode}'='paid' and working_document #>> '{formState,pricing_amount}'='25'
    and working_document #>> '{formState,description}'='Kept pricing edit'
-   and 'a1000000-0000-4000-8000-000000000021'=any(legacy_draft_ids)) then raise exception 'Locked pricing was not reconciled'; end if;
+   and 'a1000000-0000-4000-8000-000000000021'=any(legacy_draft_ids)) then raise exception 'Pending pricing was not applied'; end if;
  if not exists(select 1 from public.admin_event_drafts d join public.events e on e.id=d.event_id where d.id='a1000000-0000-4000-8000-000000000021'
-   and not d.materialized and d.document=e.working_document) then raise exception 'Reconciled pricing document was not mirrored'; end if;
+   and not d.materialized and d.document=e.working_document) then raise exception 'Pricing document was not mirrored'; end if;
 
  -- Several locks on one event are each reset in turn.
  if not exists(select 1 from public.events where id='a1000000-0000-4000-8000-000000000012'
-   and regular_price=10 and member_price=0 and configured_pricing_mode is null and not requires_application and max_capacity=20
+   and regular_price=0 and member_price=0 and configured_pricing_mode='free' and not requires_application and max_capacity=20
    and name='Lock combined saved' and description='Kept combined edit' and working_revision=5
-   and working_document #>> '{formState,pricing_mode}'='legacy' and working_document #>> '{formState,requires_application}'='false'
+   and working_document #>> '{formState,pricing_mode}'='free' and working_document #>> '{formState,requires_application}'='false'
    and working_document #>> '{formState,max_capacity}'='20' and working_document #>> '{formState,description}'='Kept combined edit')
    then raise exception 'Combined locked settings were not reconciled'; end if;
 
@@ -121,14 +120,6 @@ end $$;
 
 -- The runtime locks still reject ordinary saves after the backfill.
 do $$ declare e public.events; begin
- select * into e from public.events where id='a1000000-0000-4000-8000-000000000011';
- begin
-   perform public.save_event_working_document(e.id,e.id,jsonb_set(e.working_document,'{formState}',
-     (e.working_document->'formState')||'{"pricing_mode":"paid","pricing_amount":"30"}'),e.working_revision);
-   raise exception 'Expected the pricing lock to reject a normal save';
- exception when others then
-   if sqlerrm <> 'Pricing is locked because registrations or payments exist.' then raise; end if;
- end;
  select * into e from public.events where id='a1000000-0000-4000-8000-000000000012';
  begin
    perform public.save_event_working_document(e.id,e.id,jsonb_set(e.working_document,'{formState,requires_application}','true'),e.working_revision);

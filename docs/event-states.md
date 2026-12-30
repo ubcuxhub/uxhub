@@ -226,9 +226,9 @@ Everything else is **dead**: `failed` and `canceled` attempts, fully refunded
 purchases, and staff $0 tests on a draft. Square owns `purchases.status`, so a
 refund is recorded in `refunded_cents`/`refunded_at`, never as a status.
 
-Live purchases lock pricing (`admin_event_pricing_locked`) and the
-registration mode (`guard_event_registration_settings`), alongside tickets and
-held offers; a canceled checkout attempt locks nothing. They also protect an
+Live purchases lock the registration mode
+(`guard_event_registration_settings`), alongside tickets and submitted
+applications; a canceled checkout attempt locks nothing. They also protect an
 event from deletion.
 
 **Deleting an event** (`delete_event_atomically`) works when no member is
@@ -657,14 +657,14 @@ Active membership requires both personal expiry and club-term checks. Existing
 legacy events retain their policy/amounts on unrelated saves; explicitly changing
 pricing configuration converts an eligible event. The temporary pricing
 publication/scheduling/registration blockers have been removed. Staff may still
-register on free drafts (see "Drafts for admins"); ordinary required-field,
-authorization and pricing locks remain.
+register on free drafts (see "Drafts for admins"); ordinary required-field
+and authorization checks remain.
 
 A paid event can price each membership apart. `events.tier_prices` maps a
 `membership_types.id` to dollars; a membership without a key pays
 `member_price` (zero). A price is at most two decimals and never above the
 non-member price. `guard_event_builder_settings` enforces that, empties the map
-on free and legacy events, and locks it with the other prices. The builder shows
+on free and legacy events. The builder shows
 a field per membership on sale, plus any inactive one with a saved price. What a
 student pays follows their active membership **when they check out**, not when
 they applied: `event_checkout_amount` is the rule, and `eventPriceFor`
@@ -689,13 +689,26 @@ an atomic claim namespace with existing event slugs, so collisions cannot be
 saved under concurrent requests. Marketing mode/external URL configuration
 remains independently editable; existing public destinations are preserved.
 
-Pricing configuration, member prices and effective prices lock when an event has a ticket,
-an unexpired accepted offer, or a live purchase (including an in-flight
-payment; see "Live purchases"). Purchase/ticket/offer writes take the event lock used by reservation;
-form checks run after that lock and see committed registrations. Historical
-purchase amounts and ticket records are never rewritten by configuration saves.
-`admin_event_pricing_locked` exposes only the staff aggregate; URL claims have
-no browser grants. The event's existing RLS and staff server-action guards
+#### Changing prices
+
+Prices never lock. Changing one while people are registered, hold offers or are
+paying works like this:
+
+- A purchase keeps the `amount_cents` it was created with: completing it,
+  reconciling it with Square and retrying its attempt key never read the event's
+  price again. Registered people keep their tickets and what they paid.
+- Checkout that opened at the old price is refused (`PRICE_CHANGED`) and must be
+  refreshed.
+- Accepted applicants who haven't confirmed pay the new price at checkout.
+- Lowering a price refunds nobody. UX Hub execs issue refunds in Square.
+
+When a save would move anyone's price on an event with tickets, held offers or
+payments in progress, the builder first asks for confirmation with those counts
+(`checkEventPriceChangeAction`, `fetchEventPriceImpact`,
+`src/features/admin/lib/event-price-change.ts`). Every builder save goes through
+it, including Publish, Schedule and Revert. The drawer's quick edit can't change
+prices. `admin_event_pricing_locked`, the retired lock check, stays only until
+the deployment that called it is gone. URL claims have no browser grants. The event's existing RLS and staff server-action guards
 continue to govern form access and writes.
 
 

@@ -26,7 +26,10 @@ AS $function$
   left join public.app_settings s on true where e.id = p_event_id;
 $function$;
 
--- Adds member prices to the pricing normalization, lock and validation.
+-- Adds member prices to the pricing normalization and validation, and drops
+-- the pricing lock: prices can change while people are registered, hold offers
+-- or are paying. Each purchase keeps its own amount_cents, and checkout refuses
+-- a stale quote (PRICE_CHANGED). The builder asks for confirmation first.
 CREATE OR REPLACE FUNCTION public.guard_event_builder_settings()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -37,7 +40,7 @@ declare
   v_tier text;
   v_price jsonb;
 begin
-  -- Normalize configured pricing before comparing locks. Existing callers that
+  -- Normalize configured pricing before validating it. Existing callers that
   -- omit configuration retain their original legacy amounts.
   if new.configured_pricing_mode is not null and
     (tg_op = 'INSERT' or old.pricing_policy <> 'legacy' or
@@ -65,11 +68,6 @@ begin
       end if;
     end if;
     new.first_published_at := old.first_published_at;
-    if (new.regular_price, new.member_price, new.configured_pricing_mode, new.configured_price, new.tier_prices)
-      is distinct from (old.regular_price, old.member_price, old.configured_pricing_mode, old.configured_price, old.tier_prices)
-      and public.admin_event_pricing_locked(old.id) then
-      raise exception 'Pricing is locked because registrations or payments exist.';
-    end if;
   end if;
   if tg_op = 'INSERT' or (new.tier_prices, new.regular_price) is distinct from (old.tier_prices, old.regular_price) then
     for v_tier, v_price in select key, value from jsonb_each(new.tier_prices) loop
@@ -239,3 +237,7 @@ begin
   if p_operation_id is not null then insert into public.admin_event_mutations(id,request,result) values(p_operation_id,req,r); end if;
   return r;
 end $function$;
+
+-- The deployment before this one still calls it while this one builds.
+comment on function public.admin_event_pricing_locked(uuid) is
+  'Unused: prices no longer lock. Kept for the previous deployment; drop it in a later migration.';

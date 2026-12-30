@@ -4,6 +4,7 @@ import { withFixtures, type Fixtures } from "@/test/integration";
 import { eventPriceFor } from "@/features/events/lib/event-rules";
 import { fetchEventDraft, saveEventDraft } from "@/lib/supabase-helpers/event-drafts";
 import { initializeEventCheckout } from "@/lib/supabase-helpers/event-tickets";
+import { fetchEventPriceImpact } from "@/lib/supabase-helpers/event-price-impact";
 import { fetchEventById } from "@/lib/supabase-helpers/events";
 import { defaultFormState } from "./components/event-form/event-form-schema";
 import type { EventUpdate } from "@/lib/supabase/models";
@@ -84,17 +85,43 @@ describe("member prices", () => {
     expect(legacy).toMatchObject({ pricing_policy: "legacy", tier_prices: {} });
   }));
 
-  it("locks them with the other prices", () => withFixtures(async f => {
+  it("change while people are registered or hold offers, whose next checkout uses the new price", () => withFixtures(async f => {
     const { explorer } = await createTiers(f);
-    const event = await f.createEvent({ ...paid, tier_prices: { [explorer.id]: 7 } });
-    const user = await f.createUser();
-    expect((await f.supabase.from("event_tickets").insert({ event_id: event.id, user_id: user.id })).error).toBeNull();
-    const update = (values: EventUpdate) => f.supabase.from("events").update(values).eq("id", event.id);
-    expect((await update({ tier_prices: { [explorer.id]: 6 } })).error?.message).toMatch(/Pricing is locked/);
-    expect((await update({ tier_prices: {} })).error?.message).toMatch(/Pricing is locked/);
-    expect((await update({ name: "Unrelated edit", tier_prices: { [explorer.id]: 7.0 } })).error).toBeNull();
-  }));
+    const event = await f.createEvent({ ...paid, configured_pricing_mode: "free", configured_price: 0, requires_application: true });
+    const question = await f.supabase.from("event_application_questions").insert({ event_id: event.id, question: "Why join?", response_type: "short_text", is_required: true }).select("id, question, response_type, is_required").single();
+    if (question.error) throw question.error;
+    const member = { membership_type_id: explorer.id, membership_expires_at: "2099-01-01T00:00:00Z" };
+    const [going, accepted, paying] = [await f.createUser(member), await f.createUser(member), await f.createUser()];
+    const release = async (decisions_release_at: string | null) => expect((await f.supabase.from("event_application_settings").upsert({ event_id: event.id, decisions_release_at }, { onConflict: "event_id" })).error).toBeNull();
+    await release("2098-01-01T00:00:00Z");
+    const offers = await f.supabase.from("event_applications").insert([going, accepted, paying].map(user => ({ event_id: event.id, user_id: user.id, status: "accepted" as const, offer_expires_at: "2099-01-01T00:00:00Z" })));
+    expect(offers.error).toBeNull();
+    const checkout = (user: { id: string }, cents: number, key = "new") => initializeEventCheckout(f.supabase, { eventId: event.id, userId: user.id, idempotencyKey: `${key}-${user.id}`, freeOnly: false, expectedAmountCents: cents });
+    const free = await f.supabase.from("purchases").insert({ event_id: event.id, user_id: going.id, amount_cents: 0, currency: "CAD", status: "completed", fulfilled_at: new Date().toISOString(), kind: "event_ticket", idempotency_key: `new-${going.id}` }).select("id").single();
+    if (free.error) throw free.error;
+    expect((await f.supabase.from("event_tickets").insert({ event_id: event.id, user_id: going.id, purchase_id: free.data.id })).error).toBeNull();
+    expect(await fetchEventPriceImpact(f.supabase, event.id)).toEqual({ registered: 1, paidTickets: 0, heldOffers: 2, decisionsReleased: false, paymentsInProgress: 0 });
 
+    const current = (await fetchEventById(f.supabase, event.id))!;
+    const saved = await f.supabase.rpc("save_admin_event_builder", {
+      p_event_id: event.id, p_draft_id: null!, p_draft_revision: 0, p_slug: null!, p_expected_image_url: null!, p_expected_header_image_url: null!,
+      p_event: { name: current.name, configured_pricing_mode: "paid", configured_price: 10, tier_prices: { [explorer.id]: 7 }, _operation_id: randomUUID(), _expected_revision: current.revision } as never,
+      p_check_in_sessions: [], p_application_questions: [question.data], p_mentors: [], p_sponsors: [],
+    });
+    expect(saved.error).toBeNull();
+    expect(await fetchEventById(f.supabase, event.id)).toMatchObject({ regular_price: 10, tier_prices: { [explorer.id]: 7 } });
+
+    await release(null);
+    expect((await checkout(accepted, 0)).failure_reason).toBe("PRICE_CHANGED");
+    expect((await f.supabase.rpc("event_checkout_amount", { p_event_id: event.id, p_user_id: accepted.id })).data).toBe(700);
+    const pending = await checkout(paying, 1000);
+    expect(pending).toMatchObject({ amount_cents: 1000, failure_reason: null });
+    expect(await fetchEventPriceImpact(f.supabase, event.id)).toMatchObject({ registered: 1, decisionsReleased: true, paymentsInProgress: 1 });
+    expect((await f.supabase.from("events").update({ configured_price: 12, tier_prices: { [explorer.id]: 5 } }).eq("id", event.id)).error).toBeNull();
+    const amounts = await f.supabase.from("purchases").select("id, amount_cents").eq("event_id", event.id);
+    expect(Object.fromEntries(amounts.data!.map(row => [row.id, row.amount_cents]))).toEqual({ [free.data.id]: 0, [pending.purchase_id!]: 1000 });
+    expect((await checkout(going, 0)).purchase_id).toBe(free.data.id);
+  }));
   it("saves an unfinished draft exactly as typed, projects only usable amounts, then publishes", () => withFixtures(async f => {
     const db = f.supabase;
     const { innovator, explorer } = await createTiers(f);

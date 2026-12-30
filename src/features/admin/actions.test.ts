@@ -1121,7 +1121,7 @@ describe("event configuration server validation", () => {
     await saveAdminEventAction({ ...saveInput, event: { ...saveInput.event, configured_marketing_mode: "external", configured_marketing_url: "https://例子.com/event" } });
     expect(adminRpc).toHaveBeenCalledWith("save_admin_event_builder", expect.objectContaining({ p_event: expect.objectContaining({ configured_marketing_url: "https://xn--fsqu00a.com/event" }) }));
   });
-  it.each(["This page URL is already in use.", "Pricing is locked because registrations or payments exist.", "The page URL is locked after first publication."])("returns a useful configuration rejection: %s", async message => {
+  it.each(["This page URL is already in use.", "The page URL is locked after first publication."])("returns a useful configuration rejection: %s", async message => {
     adminRpc.mockResolvedValueOnce({ data: null, error: { message, code: "P0001" } });
     await expect(saveAdminEventAction(saveInput)).resolves.toEqual({ error: message });
   });

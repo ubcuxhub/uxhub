@@ -174,6 +174,42 @@ describe("event ticket checkout", () => {
       expect(square.create).not.toHaveBeenCalled();
     }));
 
+  it.each(["retry", "webhook"] as const)("finishes an attempt at its own price when the event is repriced midway (%s)", (via) =>
+    withFixtures(async (fixtures) => {
+      const event = await fixtures.createEvent({ status: "active", configured_pricing_mode: "paid", configured_price: 10 });
+      const user = await buyer(fixtures);
+      const reprice = async (configured_pricing_mode: string, configured_price: number) =>
+        expect((await db.from("events").update({ configured_pricing_mode, configured_price }).eq("id", event.id)).error).toBeNull();
+      const paymentId = `payment-${fixtures.tag}`;
+      // The price moves while Square authorizes, and the capture's answer is lost.
+      square.create.mockImplementation(async () => {
+        await reprice("paid", 25);
+        return { payment: { id: paymentId, status: "APPROVED" } };
+      });
+      square.complete.mockRejectedValue(
+        new SquareError({ message: "timeout", body: { errors: [{ category: "API_ERROR", code: "GATEWAY_TIMEOUT" }] } })
+      );
+      const request = { ...checkoutInput(event.slug), expectedAmountCents: 1000 };
+      const result = await executeCheckoutForUser(user, request);
+      expect(result).toMatchObject({ ok: true, resolution: "processing" });
+      const purchaseId = result.ok ? result.purchaseId : "";
+      expect(square.create).toHaveBeenCalledWith(expect.objectContaining({ amountMoney: { amount: BigInt(1000), currency: "CAD" } }));
+
+      await reprice("free", 0);
+      const payment = { id: paymentId, status: "COMPLETED" };
+      if (via === "webhook") {
+        await processSquarePaymentEvent({ eventId: webhookEventId(), type: "payment.updated", data: { object: { payment } } } as never);
+        await db.from("square_webhook_events").delete().like("event_id", `${WEBHOOK_EVENT_PREFIX}%`);
+      }
+      square.get.mockResolvedValue({ payment });
+      await expect(executeCheckoutForUser(user, request)).resolves.toMatchObject({ ok: true, resolution: "completed", purchaseId });
+
+      expect(square.create).toHaveBeenCalledTimes(1);
+      const purchases = await db.from("purchases").select("id, status, amount_cents").eq("event_id", event.id);
+      expect(purchases.data).toEqual([{ id: purchaseId, status: "completed", amount_cents: 1000 }]);
+      expect(await ticketsFor(event.id)).toEqual([expect.objectContaining({ user_id: user.id, purchase_id: purchaseId })]);
+    }));
+
   it("releases the ticket when the capture is declined", () =>
     withFixtures(async (fixtures) => {
       const event = await fixtures.createEvent({ status: "active" });

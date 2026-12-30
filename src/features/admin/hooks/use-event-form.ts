@@ -8,12 +8,15 @@ import type { EventApplicationSettingsRow } from "@/lib/supabase/models";
 import { asAgenda, agendaEnvelope, agendaProjection, withAgendaSessionIds, dateSessions, emptyEventDate, emptyLocation, type EventDateLocationDraft } from "../lib/event-date-location";
 
 import { eventHasEnded } from "../lib/event-facts";
+import type { EventPriceChange } from "../lib/event-price-change";
 import { suggestedEventSlug, tierPricesInput } from "../lib/event-configuration";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/toast";
 import {
+  checkEventPriceChangeAction,
+  type EventPricesInput,
   deleteAdminEventAction,
   recoverAdminEventMutationAction,
   recoverAdminEventDraftAction,
@@ -80,6 +83,12 @@ interface UseEventFormOptions {
 function sameWorkingDocument(left: EventWorkingDocument, right: EventWorkingDocument) {
   const stable = (value: unknown) => JSON.stringify(value, (_key, item) => item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
   return stable(left) === stable(right);
+}
+
+/** The prices a save applies; `null` while legacy prices are left as they are. */
+function pricesOf(state: EventFormState): EventPricesInput | null {
+  if (state.pricing_mode === "legacy") return null;
+  return { regular_price: state.pricing_mode === "free" ? 0 : Number(state.pricing_amount), member_price: 0, tier_prices: tierPricesInput(state) };
 }
 
 const LEGACY_DRAFT_KEY = "event_create_form_draft";
@@ -530,8 +539,8 @@ export function useEventForm({
         is_featured: state.is_featured,
         ...(state.pricing_mode === "legacy" ? {} : {
           configured_pricing_mode: state.pricing_mode,
-          configured_price: state.pricing_mode === "free" ? 0 : Number(state.pricing_amount),
-          tier_prices: tierPricesInput(state),
+          configured_price: pricesOf(state)!.regular_price,
+          tier_prices: pricesOf(state)!.tier_prices,
         }),
         // Configured amounts are normalized atomically by the database;
         // omitting legacy amounts preserves unrelated existing-event saves.
@@ -666,6 +675,49 @@ export function useEventForm({
     }
   };
 
+  const [pendingPriceChange, setPendingPriceChange] = useState<EventPriceChange | null>(null);
+  const priceChangeAnswer = useRef<((confirmed: boolean) => void) | null>(null);
+  const priceChangeOpener = useRef<HTMLElement | null>(null);
+  const answerPriceChange = (confirmed: boolean) => {
+    setPendingPriceChange(null);
+    priceChangeAnswer.current?.(confirmed);
+    priceChangeAnswer.current = null;
+  };
+  /** Asks before a save changes the price of an event people already joined.
+   * Every save goes through here (handlePublication); the server compares with
+   * the stored prices, so an edit that ends where it began doesn't ask.
+   */
+  const confirmPriceChange = async (state: EventFormState): Promise<boolean> => {
+    const prices = pricesOf(state);
+    // A resent save was already confirmed; a new or ended event has no price to change.
+    if (!prices || !eventId || past || pendingSave.current) return true;
+    if (!hasSavedDraft.current && JSON.stringify(prices) === JSON.stringify(pricesOf(savedDocument.current.state))) return true;
+    if (submitLock.current) return false;
+    submitLock.current = true;
+    setIsSubmitting(true);
+    setError(null);
+    toast.dismiss(publicationToastId);
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    priceChangeOpener.current = active && active !== document.body && !active.closest("[role=menu]")
+      ? active : document.querySelector<HTMLElement>("#event-builder-header [data-publish-trigger]");
+    try {
+      const change = await checkEventPriceChangeAction(eventId, prices);
+      if (!change) return true;
+      return await new Promise<boolean>(resolve => {
+        priceChangeAnswer.current = resolve;
+        setPendingPriceChange(change);
+      });
+    } catch {
+      const message = "Couldn’t check who the new price affects, so nothing was saved. Try again.";
+      setError(message);
+      toast.error("Couldn’t save the new price", { id: publicationToastId, duration: Infinity, description: message });
+      return false;
+    } finally {
+      submitLock.current = false;
+      setIsSubmitting(false);
+    }
+  };
+
   const validation = validateEventForm(formState, checkInEvents, questions.applicationTemplate, mentors, sponsors);
   const serverIssues: EventFormIssue[] = rejectedPageSlug !== null && rejectedPageSlug === formState.page_slug && formState.marketing_mode === "hosted"
     ? [{ section: "basics", target: "event-page-slug", message: "This page URL is already in use.", required: false }]
@@ -682,6 +734,7 @@ export function useEventForm({
       setError(nextValidation.error ?? (intent === "save" && state.status === "draft" && !state.publish_at ? "Fix the invalid fields before saving." : "Fix the invalid fields before publishing."));
       return false;
     }
+    if (!await confirmPriceChange(state)) return false;
     setFormState(state);
     // A durable working-document identity makes a new event's first save
     // retry reuse the same materialization after response loss. The apply
@@ -743,6 +796,7 @@ export function useEventForm({
   };
 
   return {
+    priceChange: { pending: pendingPriceChange, opener: priceChangeOpener, answer: answerPriceChange },
     urlLocked,
     formState,
     eventId,

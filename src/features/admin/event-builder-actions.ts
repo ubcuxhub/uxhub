@@ -320,7 +320,6 @@ export async function saveAdminEventAction(
     const configurationMessages = [
       "This page URL is already in use.",
       "The page URL is locked after first publication.",
-      "Pricing is locked because registrations or payments exist.",
     ];
     if (configurationMessages.includes(error.message)) return { error: error.message };
     if (error.code === "23505" && /events_slug|idx_events_slug|event_url_claims/.test(error.message)) return { error: "This page URL is already in use." };

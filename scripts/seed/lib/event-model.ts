@@ -77,7 +77,7 @@ export async function prepareLegacySeedPricing(
       if (outsiders.error) throw outsiders.error;
       if (outsiders.data?.length) throw new Error(`Cannot reprice "${event.slug}": ${table} contains non-fixture records. Preserve them; use a separate fresh local database for the new fixtures.`);
       if (rows?.length && (options.target !== "local" || !options.prune || !options.users)) {
-        throw new Error(`Repricing "${event.slug}" requires a full local seed with pruning (no --only or --no-prune). Existing registrations lock pricing.`);
+        throw new Error(`Repricing "${event.slug}" requires a full local seed with pruning (no --only or --no-prune). It rebuilds the fixture registrations at the new price.`);
       }
     }
   }
@@ -86,7 +86,7 @@ export async function prepareLegacySeedPricing(
     const ids = [...fixtureIds];
     for (let offset = 0; offset < ids.length; offset += 40) {
       const batch = ids.slice(offset, offset + 40);
-      // Accepted offers also lock prices. Keep the application, answers, notes
+      // Expire accepted offers while prices change. Keep the application, answers, notes
       // and files; the user pass restores the fixture offer timestamp.
       const offer = await client.from("event_applications").update({ offer_expires_at: "2000-01-01T00:00:00.000Z" }).eq("event_id", event.id).in("user_id", batch).eq("status", "accepted");
       if (offer.error) throw offer.error;

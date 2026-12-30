@@ -14,7 +14,8 @@ import { createClient } from "@/lib/supabase/server";
 import { countDecidedApplications, fetchApplicationQuestions } from "@/lib/supabase-helpers/event-applications";
 import { fetchCheckInSessions } from "@/lib/supabase-helpers/check-ins";
 import { fetchMembershipTypes } from "@/lib/supabase-helpers/memberships";
-import { fetchEventPricingLocked } from "@/lib/supabase-helpers/events";
+import { fetchEventPriceImpact } from "@/lib/supabase-helpers/event-price-impact";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import {
   fetchEventMentors,
   fetchEventSponsors,
@@ -49,7 +50,7 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
     sponsors,
     mentorOptions,
     sponsorOptions,
-    pricingLocked,
+    priceImpact,
     dateLocation,
     registrationInfo,
     applicationSettings,
@@ -66,7 +67,7 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
     fetchEventSponsors(supabase, eventId),
     searchMentors(supabase, ""),
     searchSponsors(supabase, ""),
-    fetchEventPricingLocked(supabase, eventId),
+    fetchEventPriceImpact(supabaseAdmin, eventId),
     fetchEventDateLocationSettings(supabase, eventId),
     fetchEventRegistrationSettings(supabase, eventId),
     fetchEventApplicationSettings(supabase, eventId),
@@ -91,7 +92,7 @@ export default async function EditEventPage({ params }: EditEventPageProps) {
         initialDateLocation={dateLocation}
         registrationInfo={registrationInfo}
         membershipTypes={membershipTypes}
-        pricingLocked={pricingLocked}
+        priceImpact={priceImpact}
         eventId={eventId}
         initialDraft={workingDraft}
         initialEvent={event}

@@ -52,7 +52,9 @@ current value in the document and the save is retried:
 | The page URL is locked after first publication (or an invalid URL on a once-published event) | `page_slug` |
 
 Every other pending edit is kept, and the runtime locks still reject ordinary
-saves. Each reset raises a `WARNING` naming the draft, the event and the
+saves. (Pricing has since stopped locking, in
+`20261230012335_event_tier_prices.sql`; see `docs/event-states.md`, "Changing
+prices".) Each reset raises a `WARNING` naming the draft, the event and the
 settings, never their values. `supabase db push` (CLI 2.122) prints neither
 notices nor warnings, so read them in the Supabase dashboard's Postgres logs.
 Anything else still stops the push with the draft ID.

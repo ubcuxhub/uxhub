@@ -18,7 +18,7 @@ const TIERS = [
 function Form({ tierPrices = {}, legacy = false, locked = false, showErrors = false, missingPrices = false }: { tierPrices?: Record<string, string>; legacy?: boolean; locked?: boolean; showErrors?: boolean; missingPrices?: boolean }) {
   const [state, setState] = useState<EventFormState>({ ...defaultFormState, page_slug: "design-sprint", tier_prices: tierPrices, pricing_mode: legacy ? "legacy" : "free", regular_price: missingPrices ? "" : "10", member_price: missingPrices ? "" : "5" });
   const change = <K extends keyof EventFormState>(field: K, value: EventFormState[K]) => setState(current => ({ ...current, [field]: value }));
-  return <><EventMarketing showErrors={showErrors} state={state} urlLocked={locked} onChange={change} /><EventFeatured state={state} onChange={change} /><EventPricing showErrors={showErrors} state={state} locked={locked} tiers={TIERS} savedPrices={legacy && !missingPrices ? { regular_price: 10, member_price: 5, tier_prices: {} } : undefined} onChange={change} /></>;
+  return <><EventMarketing showErrors={showErrors} state={state} urlLocked={locked} onChange={change} /><EventFeatured state={state} onChange={change} /><EventPricing showErrors={showErrors} state={state} tiers={TIERS} onChange={change} /></>;
 }
 
 describe("event configuration controls", () => {
@@ -67,10 +67,12 @@ describe("event configuration controls", () => {
     expect(screen.getByText("Member prices can’t be more than the non-member price.")).toBeTruthy();
     expect(screen.getByLabelText("Innovator").getAttribute("aria-invalid")).not.toBe("true");
   });
-  it("names each membership in the locked summary when their prices differ", () => {
-    const saved = { regular_price: 10, member_price: 0, tier_prices: { e: 7 } };
-    render(<EventPricing state={{ ...defaultFormState, pricing_mode: "paid", pricing_amount: "10" }} locked tiers={TIERS} savedPrices={saved} onChange={() => {}} />);
-    expect(screen.getByText("Non-members: $10.00 CAD · Explorer: $7.00 CAD · Innovator: $0.00 CAD")).toBeTruthy();
+  it("notes who already joined, without locking anything", () => {
+    const impact = { registered: 12, paidTickets: 8, heldOffers: 1, decisionsReleased: false, paymentsInProgress: 0 };
+    render(<EventPricing state={{ ...defaultFormState, pricing_mode: "paid", pricing_amount: "10" }} tiers={TIERS} impact={impact} onChange={() => {}} />);
+    expect(screen.getByRole("note").textContent).toBe("12 people are registered · 1 accepted applicant hasn’t confirmed. If you change a price, you’ll see who it affects before it saves.");
+    expect(screen.getByLabelText("Non-member price (CAD)")).toHaveProperty("disabled", false);
+    expect(screen.getByRole("radio", { name: /^Free/ })).toHaveProperty("disabled", false);
   });
   it("requires explicit configuration to leave legacy pricing", () => {
     render(<Form legacy />);
@@ -86,10 +88,10 @@ describe("event configuration controls", () => {
     expect(screen.getByRole("radio", { name: /^Paid/ }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByLabelText("Non-member price (CAD)")).toHaveProperty("value", "");
   });
-  it("shows a locked summary and disabled hosted URL after publication", () => {
+  it("disables the hosted URL after publication, but not pricing", () => {
     render(<Form legacy locked />);
-    expect(screen.getByRole("note", { name: "Pricing is locked" })).not.toBeNull();
-    expect(screen.queryByRole("button", { name: /Configure Free/ })).toBeNull();
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.getByRole("button", { name: /Configure Free/ })).toBeTruthy();
     expect(screen.getByLabelText("Page URL")).toHaveProperty("disabled", true);
     expect(screen.getByText("The page URL is locked after first publication.")).not.toBeNull();
   });

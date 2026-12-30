@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clientAs, withFixtures } from "@/test/integration";
-import { fetchEventById, fetchEventPricingLocked } from "@/lib/supabase-helpers/events";
+import { fetchEventById } from "@/lib/supabase-helpers/events";
 
 const config = { configured_slug_edited: false, configured_marketing_mode: "external", configured_marketing_url: "https://devpost.com/design", configured_slug: "design", configured_pricing_mode: "paid", configured_price: 12.5, is_featured: true };
 
@@ -20,17 +20,22 @@ describe("form-first event configuration", () => {
       expect((await fixtures.supabase.from("events").update({ status: "active", publish_at: null }).eq("id", event.id)).error).toBeNull();
     }
   }));
-  it("locks both pricing representations once a registration exists while allowing unrelated edits", () => withFixtures(async fixtures => {
-    const event = await fixtures.createEvent();
-    const user = await fixtures.createUser();
-    const ticket = await fixtures.supabase.from("event_tickets").insert({ event_id: event.id, user_id: user.id }).select().single();
-    if (ticket.error) throw ticket.error;
-    expect(await fetchEventPricingLocked(fixtures.supabase, event.id)).toBe(true);
-    for (const update of [{ regular_price: 99 }, { member_price: 0 }, { configured_pricing_mode: "paid", configured_price: 15 }]) {
-      expect((await fixtures.supabase.from("events").update(update).eq("id", event.id)).error?.message).toMatch(/Pricing is locked/);
+  it("reprices an event people joined, leaving their tickets and purchases as they were", () => withFixtures(async fixtures => {
+    for (const kind of ["ticket", "completed", "pending", "offer"]) {
+      const event = await fixtures.createEvent({ slug: `${kind}-${fixtures.tag}` });
+      const user = await fixtures.createUser();
+      const row = { event_id: event.id, user_id: user.id };
+      const saved = kind === "ticket" ? await fixtures.supabase.from("event_tickets").insert(row).select().single()
+        : kind === "offer" ? await fixtures.supabase.from("event_applications").insert({ ...row, status: "accepted", offer_expires_at: "2099-01-01T00:00:00Z" }).select().single()
+        : await fixtures.supabase.from("purchases").insert({ ...row, amount_cents: 1000, currency: "CAD", status: kind, kind: "event_ticket", idempotency_key: `${kind}-${fixtures.tag}` }).select().single();
+      if (saved.error) throw saved.error;
+      for (const update of [{ regular_price: 99 }, { configured_pricing_mode: "paid", configured_price: 15 }, { configured_pricing_mode: "free", configured_price: 0 }]) {
+        expect((await fixtures.supabase.from("events").update(update).eq("id", event.id)).error, kind).toBeNull();
+      }
+      expect(await fetchEventById(fixtures.supabase, event.id)).toMatchObject({ configured_pricing_mode: "free", regular_price: 0 });
+      const table = kind === "ticket" ? "event_tickets" : kind === "offer" ? "event_applications" : "purchases";
+      expect((await fixtures.supabase.from(table).select().eq("id", saved.data.id).single()).data, kind).toEqual(saved.data);
     }
-    expect((await fixtures.supabase.from("events").update({ name: "Unrelated edit", regular_price: event.regular_price }).eq("id", event.id)).error).toBeNull();
-    expect((await fixtures.supabase.from("event_tickets").select().eq("id", ticket.data.id)).data).toEqual([ticket.data]);
   }));
   it("preserves a published URL permanently, including after returning to draft", () => withFixtures(async fixtures => {
     const event = await fixtures.createEvent({ status: "active" });
@@ -47,44 +52,30 @@ describe("form-first event configuration", () => {
     const races = await Promise.all([first, second].map(event => fixtures.supabase.from("events").update({ configured_slug: `race-${fixtures.tag}` }).eq("id", event.id)));
     expect(races.filter(result => result.error === null)).toHaveLength(1);
   }));
-  it("locks configuration for held offers and in-flight payments", () => withFixtures(async fixtures => {
-    for (const kind of ["offer", "payment"]) {
-      const event = await fixtures.createEvent({ slug: `${kind}-${fixtures.tag}` });
-      const user = await fixtures.createUser();
-      const result = kind === "offer"
-        ? await fixtures.supabase.from("event_applications").insert({ event_id: event.id, user_id: user.id, status: "accepted", offer_expires_at: "2099-01-01T00:00:00Z" })
-        : await fixtures.supabase.from("purchases").insert({ event_id: event.id, user_id: user.id, amount_cents: 1000, currency: "CAD", status: "pending", kind: "event_ticket", idempotency_key: `flight-${fixtures.tag}` });
-      if (result.error) throw result.error;
-      expect(await fetchEventPricingLocked(fixtures.supabase, event.id)).toBe(true);
-      expect((await fixtures.supabase.from("events").update({ configured_pricing_mode: "free", configured_price: 0 }).eq("id", event.id)).error?.message).toMatch(/Pricing is locked/);
-    }
-  }));
-  it("serializes concurrent configuration edits and ticket registration", () => withFixtures(async fixtures => {
+  it("lets concurrent configuration edits and ticket registration both succeed", () => withFixtures(async fixtures => {
     const event = await fixtures.createEvent();
     const user = await fixtures.createUser();
-    const [edit, registration] = await Promise.all([
+    const results = await Promise.all([
       fixtures.supabase.from("events").update({ configured_pricing_mode: "paid", configured_price: 15 }).eq("id", event.id),
       fixtures.supabase.from("event_tickets").insert({ event_id: event.id, user_id: user.id }),
     ]);
-    expect(registration.error).toBeNull();
-    expect(edit.error === null || /Pricing is locked/.test(edit.error.message)).toBe(true);
-    expect(await fetchEventPricingLocked(fixtures.supabase, event.id)).toBe(true);
-    expect((await fixtures.supabase.from("events").update({ configured_pricing_mode: "paid", configured_price: 99 }).eq("id", event.id)).error?.message).toMatch(/Pricing is locked/);
-    expect((await fetchEventById(fixtures.supabase, event.id))?.configured_price).toBe(edit.error ? null : 15);
+    expect(results.map(result => result.error)).toEqual([null, null]);
+    expect((await fetchEventById(fixtures.supabase, event.id))?.configured_price).toBe(15);
   }));
-  it("restricts the lock aggregate to staff and denies nonstaff configuration writes", () => withFixtures(async fixtures => {
+  it("denies nonstaff configuration writes and the retired lock check", () => withFixtures(async fixtures => {
     const event = await fixtures.createEvent({ status: "active" });
     const member = await fixtures.createUser();
+    // Kept for the previous deployment, which still calls it.
+    const locked = (user: Parameters<typeof clientAs>[0]) => clientAs(user).rpc("admin_event_pricing_locked", { p_event_id: event.id });
     for (const user of [null, member]) {
-      await expect(fetchEventPricingLocked(clientAs(user), event.id)).rejects.toBeDefined();
+      expect((await locked(user)).error).not.toBeNull();
       const write = await clientAs(user).from("events").update({ configured_price: 10, configured_pricing_mode: "paid" }).eq("id", event.id).select();
       expect(write.error !== null || write.data?.length === 0).toBe(true);
       expect((await fetchEventById(fixtures.supabase, event.id))?.configured_price).toBeNull();
       expect((await clientAs(user).from("event_url_claims").select()).error).not.toBeNull();
     }
     for (const role_access of ["admin", "manager"] as const) {
-      const staff = await fixtures.createUser({ role_access });
-      expect(await fetchEventPricingLocked(clientAs(staff), event.id)).toBe(false);
+      expect((await locked(await fixtures.createUser({ role_access }))).data).toBe(false);
     }
   }));
 });
