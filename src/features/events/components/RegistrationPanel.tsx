@@ -47,7 +47,6 @@ type PanelEvent = Pick<
   | "image_url"
   | "member_price"
   | "regular_price"
-  | "pricing_policy"
   | "tier_prices"
 >;
 
@@ -91,7 +90,7 @@ export async function RegistrationPanel({ event, user, state, unavailable, links
 
   const [draftProgress, membershipTermEndsAt] = await Promise.all([
     state.kind === "app-draft" ? loadDraftProgress(supabase, event.id, user.id) : null,
-    event.pricing_policy === "figma" ? getMembershipTermEndsAt() : null,
+    getMembershipTermEndsAt(),
   ]);
   // A canceled event's panel says whether their payment came back.
   const refund = state.kind === "canceled" && ticketRow?.purchase_id

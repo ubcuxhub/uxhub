@@ -66,6 +66,14 @@ export function priceError(value: string) {
     : null;
 }
 
+/**
+ * Free or Paid from a price alone, for drafts saved before the builder stored
+ * the choice. No price is an unfinished Paid event, so it still has to be set.
+ */
+export function pricingFromAmount(amount: string): { pricing_mode: "free" | "paid"; pricing_amount: string } {
+  return { pricing_mode: amount.trim() !== "" && Number(amount) === 0 ? "free" : "paid", pricing_amount: amount };
+}
+
 /** A member price: any valid amount up to the non-member price, once that is valid. */
 export function tierPriceError(value: string, nonMemberPrice: string) {
   const error = priceError(value);

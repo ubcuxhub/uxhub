@@ -920,12 +920,13 @@ writes remain available; first-party mutations must use the guarded actions.
 ### Operational event pricing and free registration
 
 Explicit Free/Paid configuration synchronizes `regular_price` and zero
-`member_price` with `pricing_policy = 'figma'`. Legacy records retain their
-amounts on unrelated saves; prices can change at any time, and each
+`member_price`; a write that names only an amount is configured from it, and only
+an unfinished draft has no pricing. `pricing_policy` is unused and always
+`'figma'`, kept until a later migration drops it. Prices can change at any time, and each
 purchase keeps its own `amount_cents` (`docs/event-states.md`, "Changing
 prices"). `tier_prices` (jsonb, `membership_types.id` to dollars)
-prices memberships apart on a paid `figma` event; a missing key pays
-`member_price`, and free and legacy events hold `{}`. The builder guard refuses
+prices memberships apart on a paid event; a missing key pays
+`member_price`, and free events hold `{}`. The builder guard refuses
 an invalid one with hint `EVENT_TIER_PRICES_INVALID`. An unfinished draft keeps
 the typed text in its working document and projects only usable amounts, and a
 document or save without the field leaves the stored prices alone.

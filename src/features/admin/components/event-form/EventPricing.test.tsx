@@ -15,8 +15,8 @@ const TIERS = [
   { id: "old", name: "founder", active: false },
 ];
 
-function Form({ tierPrices = {}, legacy = false, locked = false, showErrors = false, missingPrices = false }: { tierPrices?: Record<string, string>; legacy?: boolean; locked?: boolean; showErrors?: boolean; missingPrices?: boolean }) {
-  const [state, setState] = useState<EventFormState>({ ...defaultFormState, page_slug: "design-sprint", tier_prices: tierPrices, pricing_mode: legacy ? "legacy" : "free", regular_price: missingPrices ? "" : "10", member_price: missingPrices ? "" : "5" });
+function Form({ tierPrices = {}, locked = false, showErrors = false }: { tierPrices?: Record<string, string>; locked?: boolean; showErrors?: boolean }) {
+  const [state, setState] = useState<EventFormState>({ ...defaultFormState, page_slug: "design-sprint", tier_prices: tierPrices });
   const change = <K extends keyof EventFormState>(field: K, value: EventFormState[K]) => setState(current => ({ ...current, [field]: value }));
   return <><EventMarketing showErrors={showErrors} state={state} urlLocked={locked} onChange={change} /><EventFeatured state={state} onChange={change} /><EventPricing showErrors={showErrors} state={state} tiers={TIERS} onChange={change} /></>;
 }
@@ -74,24 +74,10 @@ describe("event configuration controls", () => {
     expect(screen.getByLabelText("Non-member price (CAD)")).toHaveProperty("disabled", false);
     expect(screen.getByRole("radio", { name: /^Free/ })).toHaveProperty("disabled", false);
   });
-  it("requires explicit configuration to leave legacy pricing", () => {
-    render(<Form legacy />);
-    expect(screen.queryByRole("radio", { name: /^Paid/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Configure Free/Paid pricing" }));
-    expect(screen.getByRole("radio", { name: /^Paid/ }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByLabelText("Non-member price (CAD)")).toHaveProperty("value", "10");
-  });
-  it("keeps missing legacy prices unset when configuring pricing", () => {
-    render(<Form legacy missingPrices />);
-    expect(screen.getByText("Non-members: Not set · Members: Not set")).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Configure Free/Paid pricing" }));
-    expect(screen.getByRole("radio", { name: /^Paid/ }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByLabelText("Non-member price (CAD)")).toHaveProperty("value", "");
-  });
   it("disables the hosted URL after publication, but not pricing", () => {
-    render(<Form legacy locked />);
+    render(<Form locked />);
     expect(screen.queryByRole("note")).toBeNull();
-    expect(screen.getByRole("button", { name: /Configure Free/ })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /^Paid/ })).toHaveProperty("disabled", false);
     expect(screen.getByLabelText("Page URL")).toHaveProperty("disabled", true);
     expect(screen.getByText("The page URL is locked after first publication.")).not.toBeNull();
   });

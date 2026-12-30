@@ -48,7 +48,7 @@ function storedEvent(overrides: Partial<EventRow> = {}): EventRow {
     configured_slug: null,
     configured_slug_edited: true,
     revision: 0,
-    pricing_policy: "legacy",
+    pricing_policy: "figma",
     first_published_at: null,
     status: "draft",
     publish_at: null,

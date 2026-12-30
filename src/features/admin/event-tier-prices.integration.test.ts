@@ -73,7 +73,7 @@ describe("member prices", () => {
     expect((await fetchEventById(f.supabase, event.id))?.tier_prices).toEqual({ [explorer.id]: 7 });
   }));
 
-  it("keeps them through a save that omits them, and clears them on free and legacy events", () => withFixtures(async f => {
+  it("keeps them through a save that omits them, and clears them on free events", () => withFixtures(async f => {
     const { explorer } = await createTiers(f);
     const tier_prices = { [explorer.id]: 7 };
     const event = await f.createEvent({ ...paid, tier_prices });
@@ -81,8 +81,19 @@ describe("member prices", () => {
     expect((await fetchEventById(f.supabase, event.id))?.tier_prices).toEqual(tier_prices);
     expect((await f.supabase.from("events").update({ configured_pricing_mode: "free", configured_price: 0 }).eq("id", event.id)).error).toBeNull();
     expect((await fetchEventById(f.supabase, event.id))?.tier_prices).toEqual({});
-    const legacy = await f.createEvent({ slug: `legacy-${f.tag}`, tier_prices });
-    expect(legacy).toMatchObject({ pricing_policy: "legacy", tier_prices: {} });
+  }));
+
+  it("configures a write that names only an amount, and an older draft, as Free or Paid", () => withFixtures(async f => {
+    for (const [regular_price, configured_pricing_mode] of [[12, "paid"], [0, "free"]] as const) {
+      const event = await f.createEvent({ slug: `amount-${regular_price}-${f.tag}`, regular_price, member_price: 5 });
+      expect(event).toMatchObject({ pricing_policy: "figma", configured_pricing_mode, configured_price: regular_price, regular_price, member_price: 0 });
+      const id = f.track("events", randomUUID());
+      const formState = { name: `Older ${regular_price} ${f.tag}`, page_slug: `older-${regular_price}-${f.tag}`, slug_edited: true, pricing_mode: "legacy", regular_price: String(regular_price), member_price: "5" };
+      const saved = await f.supabase.rpc("save_event_working_document", { p_id: id, p_event_id: null!, p_revision: 0, p_document: { version: 1, formState, checkInEvents: [], mentors: [], sponsors: [], applicationTemplate: [] } });
+      expect(saved.error).toBeNull();
+      expect(await fetchEventById(f.supabase, id)).toMatchObject({ configured_pricing_mode, configured_price: regular_price, regular_price, member_price: 0 });
+      expect((await fetchEventDraft(f.supabase, id))?.document.formState).toMatchObject({ pricing_mode: configured_pricing_mode, pricing_amount: String(regular_price) });
+    }
   }));
 
   it("change while people are registered or hold offers, whose next checkout uses the new price", () => withFixtures(async f => {

@@ -157,7 +157,7 @@ export class Fixtures {
         starts_at: "2027-12-01T18:00:00Z", ends_at: "2027-12-01T20:00:00Z",
         slug: `integration-event-${this.tag}`,
         regular_price: 10,
-        member_price: 5,
+        member_price: 0,
         max_capacity: 10,
         ...overrides,
       })

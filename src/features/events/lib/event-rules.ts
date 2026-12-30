@@ -27,7 +27,7 @@ export function hasEventEnded(event: EventTimes, now: Date = new Date()): boolea
 }
 
 /** The fields that decide what a student pays for an event. */
-export type PricedEvent = Pick<EventRow, "pricing_policy" | "member_price" | "regular_price" | "tier_prices">;
+export type PricedEvent = Pick<EventRow, "member_price" | "regular_price" | "tier_prices">;
 
 export interface EventPrice {
   /** In dollars; `null` until the event's pricing is configured. */
@@ -50,9 +50,7 @@ export function eventPriceFor(
   user: MembershipExpiryUser,
   membershipTermEndsAt: string | null,
 ): EventPrice {
-  const isMember = event.pricing_policy === "figma"
-    ? hasActiveMembership(user, membershipTermEndsAt)
-    : Boolean(user.membership_type_id);
+  const isMember = hasActiveMembership(user, membershipTermEndsAt);
   if (!isMember) return { amount: event.regular_price, isMember };
   return { amount: memberPriceFor(event, user.membership_type_id!), isMember };
 }

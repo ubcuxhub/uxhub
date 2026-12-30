@@ -69,9 +69,9 @@ describe("form-first event configuration", () => {
     const locked = (user: Parameters<typeof clientAs>[0]) => clientAs(user).rpc("admin_event_pricing_locked", { p_event_id: event.id });
     for (const user of [null, member]) {
       expect((await locked(user)).error).not.toBeNull();
-      const write = await clientAs(user).from("events").update({ configured_price: 10, configured_pricing_mode: "paid" }).eq("id", event.id).select();
+      const write = await clientAs(user).from("events").update({ configured_price: 15, configured_pricing_mode: "paid" }).eq("id", event.id).select();
       expect(write.error !== null || write.data?.length === 0).toBe(true);
-      expect((await fetchEventById(fixtures.supabase, event.id))?.configured_price).toBeNull();
+      expect((await fetchEventById(fixtures.supabase, event.id))?.configured_price).toBe(event.configured_price);
       expect((await clientAs(user).from("event_url_claims").select()).error).not.toBeNull();
     }
     for (const role_access of ["admin", "manager"] as const) {

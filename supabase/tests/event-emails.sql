@@ -56,7 +56,7 @@ insert into public.events (
 )
 values (
   'RLS email status', now() + interval '20 hours', now() + interval '30 hours', 'RLS Email Status',
-  'RLS email status', 0, 0, 50, 'rls-email-status',
+  'RLS email status', 10, 0, 50, 'rls-email-status',
   now() - interval '9 days', now() - interval '5 days', 'draft', true, 'both'
 )
 returning id \gset status_event_

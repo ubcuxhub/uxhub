@@ -8,7 +8,7 @@ import type { EventWorkingDocument } from "./lib/event-working-document";
 import { eventMarketingHref } from "./lib/event-presentation";
 import { fetchEventMutationResult } from "@/lib/supabase-helpers/event-mutations";
 
-const document = (name: string): EventWorkingDocument => ({ version: 1 as const, formState: { ...defaultFormState, name, pricing_mode: "legacy" as const }, checkInEvents: [], mentors: [], sponsors: [], applicationTemplate: [] });
+const document = (name: string): EventWorkingDocument => ({ version: 1 as const, formState: { ...defaultFormState, name, pricing_mode: "paid" as const, pricing_amount: "" }, checkInEvents: [], mentors: [], sponsors: [], applicationTemplate: [] });
 
 describe("unified event lifecycle", () => {
   it("creates one permanent identity, previews saved values, renames/relinquishes URLs, publishes and deletes it", () => withFixtures(async fixtures => {
@@ -20,7 +20,7 @@ describe("unified event lifecycle", () => {
     const saved = await saveEventDraft(db,id,null,0,input,0,op);
     expect(saved.eventId).toBe(id);
     const row = (await fetchEventById(db,id))!;
-    expect(row).toMatchObject({ id, max_capacity: null, regular_price: null, member_price: null, starts_at: null, ends_at: null });
+    expect(row).toMatchObject({ id, max_capacity: null, regular_price: null, member_price: 0, starts_at: null, ends_at: null });
     expect(row.description).toBe(input.formState.description);
     expect(eventMarketingHref(row,false)).toBe(`/events/${row.slug}?preview=draft`);
     for (const role of ["admin","manager"] as const) {

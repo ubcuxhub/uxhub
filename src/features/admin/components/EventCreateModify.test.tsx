@@ -33,7 +33,7 @@ const completeDraft = {
   id: "saved-draft", revision: 1,
   document: {
     version: 1 as const,
-    formState: { ...defaultFormState, name: "Design Sprint", short_description: "A day of design", description: "Overview", description_rich: plainDescription("Overview"), pricing_mode: "legacy" as const, max_capacity: "10", date_location: { automatic: true, audience: "everyone" as const, location: { ...emptyLocation(), building: "Nest", address: "6133 University Blvd" }, dates: [{ key: "one", session_id: null, date: "2099-08-01", start: "09:00", end: "17:00", label: "Opening", location: null }] } },
+    formState: { ...defaultFormState, name: "Design Sprint", short_description: "A day of design", description: "Overview", description_rich: plainDescription("Overview"), pricing_mode: "free" as const, max_capacity: "10", date_location: { automatic: true, audience: "everyone" as const, location: { ...emptyLocation(), building: "Nest", address: "6133 University Blvd" }, dates: [{ key: "one", session_id: null, date: "2099-08-01", start: "09:00", end: "17:00", label: "Opening", location: null }] } },
     checkInEvents: [], applicationTemplate: [], mentors: [], sponsors: [],
   },
 };

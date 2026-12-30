@@ -2,7 +2,7 @@ import { eventContentProblem, type EventContent } from "../../lib/event-content"
 import { dateLocationIssues, emptyAgendaDay, emptyLocation, type EventDateLocationDraft } from "../../lib/event-date-location";
 import { parseEventDescription, type EventDescription } from "@/lib/event-description";
 import { SHORT_OVERVIEW_MAX_LENGTH, shortOverviewTooLong } from "../../lib/event-overview";
-import { eventSlugError, priceError, suggestedEventSlug, tierPriceError, tierPriceFieldId, websiteUrlError } from "../../lib/event-configuration";
+import { eventSlugError, priceError, pricingFromAmount, suggestedEventSlug, tierPriceError, tierPriceFieldId, websiteUrlError } from "../../lib/event-configuration";
 import { parseTierPrices } from "@/features/events/lib/tier-prices";
 import {
   ResponseType,
@@ -36,7 +36,7 @@ export interface EventFormState {
   page_slug: string;
   slug_edited: boolean;
   is_featured: boolean;
-  pricing_mode: "legacy" | "free" | "paid";
+  pricing_mode: "free" | "paid";
   pricing_amount: string;
   /** Member prices as typed, by membership type id. A missing one is 0. */
   tier_prices: Record<string, string>;
@@ -50,8 +50,6 @@ export interface EventFormState {
   status: EventStatus;
   publish_at: string;
   event_type: EventType;
-  regular_price: string;
-  member_price: string;
   location_building: string;
   location_room: string;
   location_address_url: string;
@@ -123,8 +121,6 @@ export const defaultFormState: EventFormState = {
   status: "draft",
   publish_at: "",
   event_type: "regular",
-  regular_price: "",
-  member_price: "",
   location_building: "",
   location_room: "",
   location_address_url: "",
@@ -168,8 +164,7 @@ export function formStateFromEvent(event: EventRow): EventFormState {
     page_slug: event.configured_slug ?? event.slug ?? "",
     slug_edited: event.configured_slug_edited ?? true,
     is_featured: event.is_featured,
-    pricing_mode: (event.configured_pricing_mode ?? "legacy") as EventFormState["pricing_mode"],
-    pricing_amount: String(event.configured_price ?? event.regular_price ?? ""),
+    ...pricingFromAmount(String(event.configured_price ?? event.regular_price ?? "")),
     tier_prices: Object.fromEntries(Object.entries(parseTierPrices(event.tier_prices)).map(([id, price]) => [id, String(price)])),
     name: event.name ?? "",
     short_description: event.short_description ?? "",
@@ -181,8 +176,6 @@ export function formStateFromEvent(event: EventRow): EventFormState {
     status: event.status,
     publish_at: timestamptzToDatetimeLocal(event.publish_at),
     event_type: event.event_type,
-    regular_price: String(event.regular_price ?? ""),
-    member_price: String(event.member_price ?? ""),
     location_building: event.location_building ?? "",
     location_room: event.location_room ?? "",
     location_address_url: event.location_address_url ?? "",
@@ -314,7 +307,7 @@ export function validateEventForm(
   if (formState.marketing_mode !== "disabled" && !formState.description.trim()) add("description", "long-overview", "Description is required.", true);
   if (formState.marketing_mode === "external") add("basics", "event-website", websiteUrlError(formState.marketing_url), !formState.marketing_url);
   if (formState.marketing_mode === "hosted") add("basics", "event-page-slug", eventSlugError(formState.page_slug || (!formState.slug_edited ? suggestedEventSlug(formState.name) : "")), !formState.page_slug && (formState.slug_edited || !formState.name.trim()));
-  if (formState.pricing_mode !== "legacy") add("basics", "configured-price", priceError(formState.pricing_mode === "free" ? "0" : formState.pricing_amount), !formState.pricing_amount);
+  add("basics", "configured-price", priceError(formState.pricing_mode === "free" ? "0" : formState.pricing_amount), !formState.pricing_amount);
   if (formState.pricing_mode === "paid") {
     for (const [id, value] of Object.entries(formState.tier_prices)) add("basics", tierPriceFieldId(id), tierPriceError(value, formState.pricing_amount), !value.trim());
   }

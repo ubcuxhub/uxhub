@@ -85,9 +85,8 @@ function sameWorkingDocument(left: EventWorkingDocument, right: EventWorkingDocu
   return stable(left) === stable(right);
 }
 
-/** The prices a save applies; `null` while legacy prices are left as they are. */
-function pricesOf(state: EventFormState): EventPricesInput | null {
-  if (state.pricing_mode === "legacy") return null;
+/** The prices a save applies. */
+function pricesOf(state: EventFormState): EventPricesInput {
   return { regular_price: state.pricing_mode === "free" ? 0 : Number(state.pricing_amount), member_price: 0, tier_prices: tierPricesInput(state) };
 }
 
@@ -261,10 +260,8 @@ export function useEventForm({
         if (!saved) return;
         const legacy = JSON.parse(saved);
         const state = { ...getInitialFormState(), ...legacy.formState };
-        if (legacy.formState?.pricing_mode === undefined) {
-          state.pricing_mode = "legacy";
-          state.configuration_initialized = false;
-        }
+        // The parser configures an older draft's pricing from its amount.
+        if (legacy.formState?.pricing_mode === undefined) delete state.pricing_mode;
         if (legacy.formState?.page_slug === undefined) state.page_slug = suggestedEventSlug(state.name);
         // Browser object URLs cannot survive a restart; the original file must
         // be selected again. Preserve the rest of the recovered document.
@@ -537,17 +534,10 @@ export function useEventForm({
         configured_slug_edited: state.slug_edited,
         configured_slug: state.slug_edited ? state.page_slug || null : state.page_slug || suggestedEventSlug(state.name),
         is_featured: state.is_featured,
-        ...(state.pricing_mode === "legacy" ? {} : {
-          configured_pricing_mode: state.pricing_mode,
-          configured_price: pricesOf(state)!.regular_price,
-          tier_prices: pricesOf(state)!.tier_prices,
-        }),
-        // Configured amounts are normalized atomically by the database;
-        // omitting legacy amounts preserves unrelated existing-event saves.
-        ...(!eventId ? {
-          regular_price: state.pricing_mode === "legacy" ? Number(state.regular_price) : state.pricing_mode === "free" ? 0 : Number(state.pricing_amount),
-          member_price: state.pricing_mode === "legacy" ? Number(state.member_price) : 0,
-        } : {}),
+        // The database sets the effective prices from these.
+        configured_pricing_mode: state.pricing_mode,
+        configured_price: pricesOf(state).regular_price,
+        tier_prices: pricesOf(state).tier_prices,
         max_capacity: Number(state.max_capacity),
         created_at: state.created_at || new Date().toISOString(),
         location_building: state.location_building || undefined,

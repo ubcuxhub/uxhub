@@ -655,11 +655,10 @@ against, then applies the same edits, which clears that document.
 The editor disables the URL field with the library's grey disabled style after
 first publication, including when that event is later returned to Draft.
 
-New Free/Paid configuration activates `pricing_policy = 'figma'`, synchronizing
+The Free/Paid configuration sets the effective prices, synchronizing
 `regular_price` to the configured non-member amount and `member_price` to zero.
-Active membership requires both personal expiry and club-term checks. Existing
-legacy events retain their policy/amounts on unrelated saves; explicitly changing
-pricing configuration converts an eligible event. The temporary pricing
+Active membership requires both personal expiry and club-term checks. An older
+draft that only saved an amount opens as Free or Paid from it. The temporary pricing
 publication/scheduling/registration blockers have been removed. Staff may still
 register on free drafts (see "Drafts for admins"); ordinary required-field
 and authorization checks remain.
@@ -668,7 +667,7 @@ A paid event can price each membership apart. `events.tier_prices` maps a
 `membership_types.id` to dollars; a membership without a key pays
 `member_price` (zero). A price is at most two decimals and never above the
 non-member price. `guard_event_builder_settings` enforces that, empties the map
-on free and legacy events. The builder shows
+on free events. The builder shows
 a field per membership on sale, plus any inactive one with a saved price. What a
 student pays follows their active membership **when they check out**, not when
 they applied: `event_checkout_amount` is the rule, and `eventPriceFor`

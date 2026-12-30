@@ -4,9 +4,12 @@ import { parseWorkingDocument } from "./event-working-document";
 const document = { version: 1, formState: defaultFormState, checkInEvents: [], mentors: [], sponsors: [], applicationTemplate: [] };
 describe("working document boundary", () => {
   it("accepts an empty incomplete draft without public event defaults", () => expect(parseWorkingDocument(document).formState.name).toBe(""));
-  it("keeps old draft prices as legacy and round-trips incomplete new settings", () => {
+  it("configures older drafts from their price and round-trips incomplete new settings", () => {
     const oldState = Object.fromEntries(Object.entries(defaultFormState).filter(([key]) => !["pricing_mode", "pricing_amount", "marketing_mode", "marketing_url", "page_slug", "slug_edited", "is_featured"].includes(key)));
-    expect(parseWorkingDocument({ ...document, formState: { ...oldState, regular_price: "12", member_price: "5" } }).formState).toMatchObject({ pricing_mode: "legacy", regular_price: "12", member_price: "5" });
+    for (const [regular_price, pricing_mode] of [["12", "paid"], ["0", "free"], ["", "paid"]]) {
+      expect(parseWorkingDocument({ ...document, formState: { ...oldState, regular_price } }).formState).toMatchObject({ pricing_mode, pricing_amount: regular_price, configuration_initialized: false });
+      expect(parseWorkingDocument({ ...document, formState: { ...oldState, pricing_mode: "legacy", regular_price } }).formState).toMatchObject({ pricing_mode, pricing_amount: regular_price, configuration_initialized: true });
+    }
     const incomplete = { ...document, formState: { ...defaultFormState, marketing_mode: "external", marketing_url: "https://", pricing_mode: "paid", pricing_amount: "" } };
     expect(parseWorkingDocument(incomplete)).toEqual(incomplete);
   });

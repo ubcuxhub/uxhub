@@ -139,7 +139,7 @@ describe("the receipt retry job", () => {
 
   it.each([["paid", 2000], ["free", 0]])("carries the event's message in a %s ticket's receipt, at once and on a retry", (_name, amount) =>
     withFixtures(async (fixtures) => {
-      const event = await fixtures.createEvent({ status: "active" });
+      const event = await fixtures.createEvent({ status: "active", regular_price: amount / 100 });
       const buyer = await fixtures.createUser();
       const purchase = await insertPurchase({ user_id: buyer.id, kind: "event_ticket", event_id: event.id, amount_cents: amount });
       const message = plainDescription("Bring a laptop");
@@ -185,7 +185,7 @@ describe("the receipt retry job", () => {
 
   it("skips a ticket refunded in full, but not one refunded in part", () =>
     withFixtures(async (fixtures) => {
-      const event = await fixtures.createEvent({ status: "active" });
+      const event = await fixtures.createEvent({ status: "active", regular_price: 20 });
       const [full, part] = [await fixtures.createUser(), await fixtures.createUser()];
       const ticket = { kind: "event_ticket", event_id: event.id, refunded_at: ago(minute) };
       await insertPurchase({ ...ticket, user_id: full.id, refunded_cents: 2000 });
